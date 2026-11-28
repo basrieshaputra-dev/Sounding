@@ -596,4 +596,76 @@ test("negative tableLevel/highLevel are accepted, but out-of-range values are st
   );
 });
 
+test("optional sectionId is accepted on create/update while legacy documents without sectionId remain valid", async () => {
+  const aliceDb = testEnv.authenticatedContext("alice").firestore();
+  const bobDb = testEnv.authenticatedContext("bob").firestore();
+
+  // Create with sectionId succeeds across all 3 collections
+  await assertSucceeds(
+    aliceDb
+      .collection("current_tank_stocks")
+      .doc("T_101")
+      .set(validTankStock("alice", { sectionId: "PREBLEND" }))
+  );
+  await assertSucceeds(
+    aliceDb
+      .collection("sounding_history")
+      .doc("entry_sec_1")
+      .set(validHistoryEntry("alice", { sectionId: "PREBLEND" }))
+  );
+  await assertSucceeds(
+    aliceDb
+      .collection("shift_reports")
+      .doc("2026-11-26_basri")
+      .set(validShiftReport("alice", { sectionId: "PREBLEND" }))
+  );
+
+  // Legacy doc created without sectionId, then updated to include sectionId succeeds
+  await assertSucceeds(
+    aliceDb
+      .collection("current_tank_stocks")
+      .doc("T_102")
+      .set(validTankStock("alice", { tankId: "T.102" }))
+  );
+  await assertSucceeds(
+    bobDb
+      .collection("current_tank_stocks")
+      .doc("T_102")
+      .set(validTankStock("bob", { tankId: "T.102", sectionId: "PREBLEND" }))
+  );
+  await assertSucceeds(
+    aliceDb
+      .collection("shift_reports")
+      .doc("2026-11-26_legacy")
+      .set(validShiftReport("alice"))
+  );
+  await assertSucceeds(
+    bobDb
+      .collection("shift_reports")
+      .doc("2026-11-26_legacy")
+      .set(validShiftReport("bob", { sectionId: "PREBLEND" }))
+  );
+
+  // Reject invalid sectionId values (empty string, non-string, > 40 chars)
+  await assertFails(
+    aliceDb
+      .collection("current_tank_stocks")
+      .doc("T_103")
+      .set(validTankStock("alice", { tankId: "T.103", sectionId: "" }))
+  );
+  await assertFails(
+    aliceDb
+      .collection("sounding_history")
+      .doc("entry_sec_bad_num")
+      .set(validHistoryEntry("alice", { sectionId: 123 }))
+  );
+  await assertFails(
+    aliceDb
+      .collection("shift_reports")
+      .doc("2026-11-26_bad_sec")
+      .set(validShiftReport("alice", { sectionId: "X".repeat(41) }))
+  );
+});
+
+
 

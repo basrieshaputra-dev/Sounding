@@ -61,7 +61,11 @@ data class SoundingCalculation(
     val fillRatio: Float,
     val levelFillRatio: Float,
     val levelFillPercent: Double
-)
+) {
+    /** Temperature-corrected volume in liters: Total Volume (L) × VCF. */
+    val correctedVol: Double
+        get() = totalVol * vcf
+}
 
 data class TransferLogItem(
     val id: Long,

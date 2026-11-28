@@ -2,6 +2,7 @@ package com.example.data.local
 
 import android.util.Log
 import com.example.data.CalibrationEngine
+import com.example.data.model.OperatorSection
 import com.example.data.model.SoundingCalculation
 import com.example.util.SoundingFormatters
 import kotlinx.coroutines.CancellationException
@@ -13,24 +14,42 @@ class SoundingLogRepository(
     private val dao: SoundingLogDao
 ) {
     val logs: Flow<List<SoundingLogEntity>> = dao.observeAllLogs()
-        .map { list ->
-            list.map { item ->
-                val normalized = CalibrationEngine.normalizeProductName(item.product)
-                if (normalized != item.product) item.copy(product = normalized) else item
-            }
-        }
+        .map { list -> list.map(::normalizeEntity) }
         .catch { err ->
             if (err is CancellationException) throw err
             Log.e(TAG, "Error observing local Room logs; emitting empty list", err)
             emit(emptyList())
         }
 
+    fun observeLogsBySection(sectionId: String): Flow<List<SoundingLogEntity>> {
+        val safeSection = OperatorSection.normalizeId(sectionId)
+        return dao.observeLogsBySection(safeSection)
+            .map { list -> list.map(::normalizeEntity) }
+            .catch { err ->
+                if (err is CancellationException) throw err
+                Log.e(TAG, "Error observing local Room logs for section=$safeSection; emitting empty list", err)
+                emit(emptyList())
+            }
+    }
+
+    private fun normalizeEntity(item: SoundingLogEntity): SoundingLogEntity {
+        val normalizedProduct = CalibrationEngine.normalizeProductName(item.product)
+        val normalizedSection = OperatorSection.normalizeId(item.sectionId)
+        return if (normalizedProduct != item.product || normalizedSection != item.sectionId) {
+            item.copy(product = normalizedProduct, sectionId = normalizedSection)
+        } else {
+            item
+        }
+    }
+
     suspend fun saveCalculation(
         calc: SoundingCalculation,
         shiftLabel: String = "",
-        recordedAtEpochMs: Long = System.currentTimeMillis()
+        recordedAtEpochMs: Long = System.currentTimeMillis(),
+        sectionId: String = OperatorSection.PREBLEND.id
     ): Result<SoundingLogEntity> {
         return try {
+            val safeSection = OperatorSection.normalizeId(sectionId)
             val entity = SoundingLogEntity(
                 timestampIso = SoundingFormatters.formatIsoUtc(recordedAtEpochMs),
                 createdAtEpochMs = recordedAtEpochMs,
@@ -47,7 +66,8 @@ class SoundingLogRepository(
                 stockKg = calc.stockKg,
                 stockTon = calc.stockTon,
                 isManualKg = calc.isManualKg,
-                note = calc.note
+                note = calc.note,
+                sectionId = safeSection
             )
             val generatedId = dao.insertLog(entity)
             Result.success(entity.copy(id = generatedId))

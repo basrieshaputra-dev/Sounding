@@ -11,6 +11,16 @@ interface SoundingLogDao {
     @Query("SELECT * FROM sounding_logs ORDER BY createdAtEpochMs DESC, id DESC")
     fun observeAllLogs(): Flow<List<SoundingLogEntity>>
 
+    @Query(
+        """
+        SELECT * FROM sounding_logs
+        WHERE sectionId = :sectionId
+           OR (:sectionId = 'PREBLEND' AND (sectionId IS NULL OR TRIM(sectionId) = ''))
+        ORDER BY createdAtEpochMs DESC, id DESC
+        """
+    )
+    fun observeLogsBySection(sectionId: String): Flow<List<SoundingLogEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLog(log: SoundingLogEntity): Long
 

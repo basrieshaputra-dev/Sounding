@@ -645,7 +645,8 @@ object ShiftDraftJpgGenerator {
                 val qtyDisplay = if (qtyLabel == "-" || qtyLabel.equals("Empty", true)) qtyLabel else "$qtyLabel kg"
                 canvas.drawText(qtyDisplay, x + 112f, curY + 29f, qtyPaint)
 
-                val descParts = listOf(row.oilType.trim(), row.summaryNote.trim()).filter { it.isNotEmpty() }
+                val normOil = com.example.data.CalibrationEngine.normalizeProductName(row.oilType)
+                val descParts = listOf(normOil, row.summaryNote.trim()).filter { it.isNotEmpty() }
                 val descText = descParts.joinToString(" • ").ifEmpty { "-" }
                 val descX = x + 266f
                 val maxDescW = (x + colW - 14f - descX).coerceAtLeast(80f)
@@ -754,7 +755,8 @@ object ShiftDraftJpgGenerator {
             canvas.drawText(row.tankId, colLefts[0] + 8f, rowTop + blockH * 0.56f, tankPaint)
 
             // Col 1: Jenis Oil
-            val oilClipped = TextUtils.ellipsize(row.oilType.ifBlank { "-" }, oilPaint, colWidths[1] - 14f, TextUtils.TruncateAt.END).toString()
+            val normOil = com.example.data.CalibrationEngine.normalizeProductName(row.oilType).ifBlank { "-" }
+            val oilClipped = TextUtils.ellipsize(normOil, oilPaint, colWidths[1] - 14f, TextUtils.TruncateAt.END).toString()
             canvas.drawText(oilClipped, colLefts[1] + 8f, rowTop + blockH * 0.56f, oilPaint)
 
             // Row 1: S. Awal

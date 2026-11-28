@@ -345,27 +345,35 @@ class CalibrationEngineTest {
 
         // New labels exist
         assertTrue(dataset.densityTable.containsKey("RBDPS"))
-        assertTrue(dataset.densityTable.containsKey("RHBDPKL"))
-        assertTrue(dataset.densityTable.containsKey("RHBDPKO"))
+        assertTrue(dataset.densityTable.containsKey("RHKS"))
+        assertTrue(dataset.densityTable.containsKey("RHKO"))
+        assertTrue(dataset.densityTable.containsKey("RHKL"))
 
         // Old labels removed from product list
         assertFalse(dataset.densityTable.containsKey("STEARIN (RPS)"))
         assertFalse(dataset.densityTable.containsKey("RHBDPKL MP 32-38"))
         assertFalse(dataset.densityTable.containsKey("RHBDPKO MP 34-36"))
+        assertFalse(dataset.densityTable.containsKey("RHBDPKS"))
+        assertFalse(dataset.densityTable.containsKey("RHBDPKO"))
+        assertFalse(dataset.densityTable.containsKey("RHBDPKL"))
 
         // Unrelated MP variants remain intact
         assertTrue(dataset.densityTable.containsKey("RHBDPKL MP 38-42"))
         assertTrue(dataset.densityTable.containsKey("RHBDPKO MP 36-42"))
 
-        // Density tables remain intact and non-empty
+        // Density tables remain intact with exact original density values
         assertTrue(dataset.densityTable["RBDPS"]!!.isNotEmpty())
-        assertTrue(dataset.densityTable["RHBDPKL"]!!.isNotEmpty())
-        assertTrue(dataset.densityTable["RHBDPKO"]!!.isNotEmpty())
+        assertEquals(0.8972, dataset.densityTable["RHKS"]!![50]!!, 1e-9)
+        assertEquals(0.8968, dataset.densityTable["RHKO"]!![50]!!, 1e-9)
+        assertEquals(0.8969, dataset.densityTable["RHKL"]!![50]!!, 1e-9)
 
         // Legacy names normalize cleanly for favorites, history, and calculation lookups
         assertEquals("RBDPS", CalibrationEngine.normalizeProductName("STEARIN (RPS)"))
-        assertEquals("RHBDPKL", CalibrationEngine.normalizeProductName("RHBDPKL MP 32-38"))
-        assertEquals("RHBDPKO", CalibrationEngine.normalizeProductName("RHBDPKO MP 34-36"))
+        assertEquals("RHKS", CalibrationEngine.normalizeProductName("RHBDPKS"))
+        assertEquals("RHKO", CalibrationEngine.normalizeProductName("RHBDPKO"))
+        assertEquals("RHKL", CalibrationEngine.normalizeProductName("RHBDPKL"))
+        assertEquals("RHKL", CalibrationEngine.normalizeProductName("RHBDPKL MP 32-38"))
+        assertEquals("RHKO", CalibrationEngine.normalizeProductName("RHBDPKO MP 34-36"))
         assertEquals("RHBDPKO MP 36-42", CalibrationEngine.normalizeProductName("RHBDPKO MP 36-42"))
 
         val t101 = dataset.tanks.first { it.id == "T.101" }
@@ -376,13 +384,28 @@ class CalibrationEngineTest {
         assertEquals(calcNew.density, calcLegacy.density, 1e-9)
         assertEquals(calcNew.stockKg, calcLegacy.stockKg)
 
+        // Verify RHKS / RHKO / RHKL match legacy RHBDPKS / RHBDPKO / RHBDPKL density & stock exactly
+        for ((newName, legacyName, expectedDensity50) in listOf(
+            Triple("RHKS", "RHBDPKS", 0.8972),
+            Triple("RHKO", "RHBDPKO", 0.8968),
+            Triple("RHKL", "RHBDPKL", 0.8969)
+        )) {
+            val calcCurrent = CalibrationEngine.calculate(dataset, t101, newName, 400.0, 50.0)
+            val calcOld = CalibrationEngine.calculate(dataset, t101, legacyName, 400.0, 50.0)
+            assertEquals(newName, calcCurrent.product)
+            assertEquals(newName, calcOld.product)
+            assertEquals(expectedDensity50, calcCurrent.density, 1e-9)
+            assertEquals(calcCurrent.density, calcOld.density, 1e-9)
+            assertEquals(calcCurrent.stockKg, calcOld.stockKg)
+        }
+
         // Exports normalize legacy log records too
         val legacyLog = SoundingLogEntity(
             id = 99,
             timestampIso = "2026-11-25T10:00:00Z",
             createdAtEpochMs = 9999L,
             tankId = "T.101",
-            product = "RHBDPKL MP 32-38",
+            product = "RHBDPKL",
             sounding = 400.0,
             tableLevel = -2.5,
             highLevel = 397.5,
@@ -393,13 +416,13 @@ class CalibrationEngineTest {
             stockKg = 45250L,
             stockTon = 45.25
         )
-        assertTrue(SoundingFormatters.formatLogWhatsAppSummary(legacyLog).contains("| RHBDPKL |"))
-        assertTrue(SoundingFormatters.buildCsvContent(listOf(legacyLog)).contains("\"RHBDPKL\""))
+        assertTrue(SoundingFormatters.formatLogWhatsAppSummary(legacyLog).contains("| RHKL |"))
+        assertTrue(SoundingFormatters.buildCsvContent(listOf(legacyLog)).contains("\"RHKL\""))
         val snapshot = DailyReportJpgGenerator.buildReportSnapshot(
             listOf(legacyLog),
             DailyReportMetadata("Rabu, 25 Nov 26", "10:00", "Basri", emptyList())
         )
-        assertEquals("RHBDPKL", snapshot.leftRows.first { it.tankId == "T.101" }.log?.product)
+        assertEquals("RHKL", snapshot.leftRows.first { it.tankId == "T.101" }.log?.product)
     }
 
     @Test
@@ -412,7 +435,7 @@ class CalibrationEngineTest {
             favoriteProducts = defaultFavorites
         )
 
-        val expectedTopFive = listOf("RBDPO", "RBDPS", "RHBDPKS", "RHBDPKO", "RHBDPKL")
+        val expectedTopFive = listOf("RBDPO", "RBDPS", "RHKS", "RHKO", "RHKL")
         assertEquals(expectedTopFive, sorted.take(5))
         assertEquals(dataset.productNames.size, sorted.size)
 

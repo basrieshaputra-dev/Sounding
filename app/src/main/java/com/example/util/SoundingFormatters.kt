@@ -34,6 +34,12 @@ object SoundingFormatters {
         }
     }
 
+    fun formatIndonesianFixed(value: Double, decimals: Int = 2): String {
+        val pattern = if (decimals <= 0) "#,##0" else "#,##0.${"0".repeat(decimals)}"
+        val df = DecimalFormat(pattern, idSymbols)
+        return df.format(value)
+    }
+
     fun formatFixed(value: Double, decimals: Int): String {
         return String.format(Locale.US, "%.${decimals}f", value)
     }

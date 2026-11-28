@@ -6,6 +6,7 @@
       "type": "object",
       "properties": {
         "plantUnit": { "type": "string", "enum": ["FAC-TEXTURIZING"] },
+        "sectionId": { "type": "string" },
         "tankId": { "type": "string" },
         "product": { "type": "string" },
         "soundingCm": { "type": "number" },
@@ -59,6 +60,7 @@
       "type": "object",
       "properties": {
         "plantUnit": { "type": "string", "enum": ["FAC-TEXTURIZING"] },
+        "sectionId": { "type": "string" },
         "userId": { "type": "string" },
         "dateKey": { "type": "string" },
         "dateLabel": { "type": "string" },
@@ -112,6 +114,7 @@
       "type": "object",
       "properties": {
         "plantUnit": { "type": "string", "enum": ["FAC-TEXTURIZING"] },
+        "sectionId": { "type": "string" },
         "dateKey": { "type": "string" },
         "dateLabel": { "type": "string" },
         "timeLabel": { "type": "string" },

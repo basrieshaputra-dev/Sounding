@@ -37,6 +37,7 @@ import com.example.data.local.SoundingLogEntity
 import com.example.data.local.SoundingLogRepository
 import com.example.data.local.VerifiedOperatorAccount
 import com.example.data.model.CalibrationDataset
+import com.example.data.model.OperatorSection
 import com.example.data.model.ShiftDraftEngine
 import com.example.data.model.ShiftReportDraft
 import com.example.data.model.SoundingCalculation
@@ -145,6 +146,7 @@ private data class CloudBundle(
 data class SoundingUiState(
     val isLoaded: Boolean = false,
     val isDarkTheme: Boolean = false,
+    val selectedSection: OperatorSection = OperatorSection.PREBLEND,
     val selectedTab: AppTab = AppTab.CALCULATOR,
     val tanks: List<TankSpec> = emptyList(),
     val selectedTank: TankSpec? = null,
@@ -242,6 +244,10 @@ class SoundingViewModel(
     private val darkThemeFlow = MutableStateFlow(
         runCatching { productPreferences.loadDarkTheme(defaultValue = false) }.getOrDefault(false)
     )
+    private val selectedSectionFlow = MutableStateFlow(
+        runCatching { OperatorSection.fromId(operatorPreferences.loadSelectedSectionId()) }
+            .getOrDefault(OperatorSection.PREBLEND)
+    )
     private val lastOperatorFlow = MutableStateFlow(
         runCatching {
             operatorSessionFlow.value.activeAccountName.ifBlank {
@@ -313,7 +319,8 @@ class SoundingViewModel(
         val operator: String,
         val licenseState: LicenseState,
         val draft: ShiftReportDraft,
-        val savedCredentialUsernames: Set<String>
+        val savedCredentialUsernames: Set<String>,
+        val selectedSection: OperatorSection
     )
 
     private val prefsFlow = combine(
@@ -321,12 +328,33 @@ class SoundingViewModel(
         favoriteProductsFlow,
         darkThemeFlow,
         lastOperatorFlow,
-        combine(licenseStateFlow, draftFlow, savedCredentialUsernamesFlow) { l, d, savedCreds ->
-            Triple(l, d, savedCreds)
+        combine(
+            licenseStateFlow,
+            draftFlow,
+            savedCredentialUsernamesFlow,
+            selectedSectionFlow
+        ) { l, d, savedCreds, section ->
+            QuadPrefs(l, d, savedCreds, section)
         }
-    ) { opSession, favorites, isDark, operator, (license, draft, savedCreds) ->
-        PrefsSnapshot(opSession, favorites, isDark, operator, license, draft, savedCreds)
+    ) { opSession, favorites, isDark, operator, extra ->
+        PrefsSnapshot(
+            operatorSession = opSession,
+            favorites = favorites,
+            isDark = isDark,
+            operator = operator,
+            licenseState = extra.license,
+            draft = extra.draft,
+            savedCredentialUsernames = extra.savedCreds,
+            selectedSection = extra.section
+        )
     }
+
+    private data class QuadPrefs(
+        val license: LicenseState,
+        val draft: ShiftReportDraft,
+        val savedCreds: Set<String>,
+        val section: OperatorSection
+    )
 
     // Auth-gated Firestore streams: NEVER query or listen when FirebaseAuth has no signed-in user
     private val tankStocksStream: Flow<CloudSnapshotResult<List<CurrentTankStockDoc>>> =
@@ -400,11 +428,16 @@ class SoundingViewModel(
         val localLogs: List<SoundingLogEntity>
     )
 
+    private val sectionLocalLogsFlow: Flow<List<SoundingLogEntity>> =
+        selectedSectionFlow.flatMapLatest { section ->
+            localRepository.observeLogsBySection(section.id)
+        }
+
     private val coreInputsFlow = combine(
         datasetFlow,
         inputState,
         prefsFlow,
-        localRepository.logs
+        sectionLocalLogsFlow
     ) { dataset, input, prefs, localLogs ->
         CoreInputs(dataset, input, prefs, localLogs)
     }
@@ -415,12 +448,23 @@ class SoundingViewModel(
         filterState
     ) { core, cloud, filters ->
         val (dataset, input, prefs, localLogs) = core
-        val (opSession, favorites, isDark, operator, license, rawDraft, savedCredUsernames) = prefs
+        val (opSession, favorites, isDark, operator, license, rawDraft, savedCredUsernames, selectedSection) = prefs
+        val activeSectionId = selectedSection.id
         val activeAccount = opSession.activeAccountName
         val effectiveOperator = activeAccount.ifBlank { operator }
 
+        val sectionTankStocks = cloud.tankStocks.data.filter {
+            it.effectiveSectionId.equals(activeSectionId, ignoreCase = true)
+        }
+        val sectionCloudHistory = cloud.history.data.filter {
+            it.effectiveSectionId.equals(activeSectionId, ignoreCase = true)
+        }
+        val sectionShiftReports = cloud.shiftReports.data.filter {
+            it.effectiveSectionId.equals(activeSectionId, ignoreCase = true)
+        }
+
         val mergedHistory = mergeCloudAndLocalHistory(
-            cloudDocs = cloud.history.data,
+            cloudDocs = sectionCloudHistory,
             localLogs = localLogs,
             defaultAccount = effectiveOperator,
             currentUid = cloud.user.uid
@@ -449,19 +493,19 @@ class SoundingViewModel(
         val allMergedEntities = mergedHistory.map { it.entity }
         val totalFilteredKg = filteredLogEntities.sumOf { it.stockKg }
 
-        val availableDraftDates = cloud.shiftReports.data
+        val availableDraftDates = sectionShiftReports
             .map { it.dateKey to it.dateLabel.ifBlank { it.dateKey } }
             .distinctBy { it.first }
             .sortedByDescending { it.first }
             .map { (key, label) -> DateFilterOption(dateKey = key, label = label) }
 
-        val availableDraftAccounts = cloud.shiftReports.data
+        val availableDraftAccounts = sectionShiftReports
             .map { it.displayAccountName.trim() }
             .filter { it.isNotEmpty() }
             .distinctBy { it.lowercase() }
             .sorted()
 
-        val filteredShiftReports = cloud.shiftReports.data.filter { report ->
+        val filteredShiftReports = sectionShiftReports.filter { report ->
             val dateMatches = filters.draftDateKey == FILTER_ALL || report.dateKey == filters.draftDateKey
             val accountMatches = filters.draftAccount == FILTER_ALL ||
                 report.displayAccountName.equals(filters.draftAccount, ignoreCase = true)
@@ -493,6 +537,7 @@ class SoundingViewModel(
             SoundingUiState(
                 isLoaded = false,
                 isDarkTheme = isDark,
+                selectedSection = selectedSection,
                 selectedTab = input.selectedTab,
                 favoriteProducts = favorites,
                 lastOperatorName = effectiveOperator,
@@ -515,14 +560,14 @@ class SoundingViewModel(
                 currentUserUid = cloud.user.uid,
                 currentUserName = cloud.user.displayName,
                 currentUserEmail = cloud.user.email,
-                currentTankStocks = cloud.tankStocks.data,
+                currentTankStocks = sectionTankStocks,
                 historyRecords = mergedHistory,
                 filteredHistoryRecords = filteredHistory,
                 historyDateFilter = filters.historyDateKey,
                 historyAccountFilter = filters.historyAccount,
                 availableHistoryDates = availableHistoryDates,
                 availableHistoryAccounts = availableHistoryAccounts,
-                cloudShiftReports = cloud.shiftReports.data,
+                cloudShiftReports = sectionShiftReports,
                 filteredCloudShiftReports = filteredShiftReports,
                 draftFilterDateKey = filters.draftDateKey,
                 draftFilterAccount = filters.draftAccount,
@@ -536,7 +581,7 @@ class SoundingViewModel(
         } else {
             val safeIndex = input.selectedTankIndex.coerceIn(0, (dataset.tanks.size - 1).coerceAtLeast(0))
             val tank = dataset.tanks.getOrNull(safeIndex)
-            val product = input.selectedProduct
+            val product = CalibrationEngine.normalizeProductName(input.selectedProduct)
 
             val calc = when {
                 tank == null -> null
@@ -572,11 +617,12 @@ class SoundingViewModel(
                 }
             }
 
-            val orderedProducts = dataset.productNames.sortedByDescending { it in favorites }
+            val orderedProducts = CalibrationEngine.sortProductsWithFavorites(dataset.productNames, favorites)
 
             SoundingUiState(
                 isLoaded = true,
                 isDarkTheme = isDark,
+                selectedSection = selectedSection,
                 selectedTab = input.selectedTab,
                 tanks = dataset.tanks,
                 selectedTank = tank,
@@ -609,14 +655,14 @@ class SoundingViewModel(
                 currentUserUid = cloud.user.uid,
                 currentUserName = cloud.user.displayName,
                 currentUserEmail = cloud.user.email,
-                currentTankStocks = cloud.tankStocks.data,
+                currentTankStocks = sectionTankStocks,
                 historyRecords = mergedHistory,
                 filteredHistoryRecords = filteredHistory,
                 historyDateFilter = filters.historyDateKey,
                 historyAccountFilter = filters.historyAccount,
                 availableHistoryDates = availableHistoryDates,
                 availableHistoryAccounts = availableHistoryAccounts,
-                cloudShiftReports = cloud.shiftReports.data,
+                cloudShiftReports = sectionShiftReports,
                 filteredCloudShiftReports = filteredShiftReports,
                 draftFilterDateKey = filters.draftDateKey,
                 draftFilterAccount = filters.draftAccount,
@@ -633,6 +679,7 @@ class SoundingViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SoundingUiState(
             isDarkTheme = darkThemeFlow.value,
+            selectedSection = selectedSectionFlow.value,
             favoriteProducts = favoriteProductsFlow.value,
             lastOperatorName = lastOperatorFlow.value,
             licenseState = licenseStateFlow.value,
@@ -1490,6 +1537,7 @@ class SoundingViewModel(
         val dateKey = filterState.value.activeDraftDateKey.ifBlank {
             FirestorePlantConfig.formatDateKey(now)
         }
+        val activeSectionId = selectedSectionFlow.value.id
         draftFlow.value = draft
         viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
             val synced = try {
@@ -1499,7 +1547,8 @@ class SoundingViewModel(
                         draft = draft,
                         dateKey = dateKey,
                         accountName = activeAccount,
-                        recordedAtEpochMs = now
+                        recordedAtEpochMs = now,
+                        sectionId = activeSectionId
                     )
                     if (result.isSuccess) {
                         cloudErrorFlow.value = null
@@ -1604,6 +1653,11 @@ class SoundingViewModel(
         }
     }
 
+    fun selectOperatorSection(section: OperatorSection) {
+        selectedSectionFlow.value = section
+        operatorPreferences.saveSelectedSectionId(section.id)
+    }
+
     fun toggleTheme() {
         val nextDark = !darkThemeFlow.value
         darkThemeFlow.value = nextDark
@@ -1627,6 +1681,7 @@ class SoundingViewModel(
             FirestorePlantConfig.formatDateKey(now)
         }
         val activeAccount = operatorSessionFlow.value.activeAccountName.ifBlank { lastOperatorFlow.value }
+        val activeSectionId = selectedSectionFlow.value.id
         viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
             runCatching { shiftDraftPreferences.saveDraft(updated) }
                 .onFailure { Log.w(TAG, "Failed persisting draft locally", it) }
@@ -1640,7 +1695,8 @@ class SoundingViewModel(
                         draft = updated,
                         dateKey = dateKey,
                         accountName = activeAccount,
-                        recordedAtEpochMs = System.currentTimeMillis()
+                        recordedAtEpochMs = System.currentTimeMillis(),
+                        sectionId = activeSectionId
                     )
                     if (result.isSuccess) {
                         cloudErrorFlow.value = null
@@ -1748,6 +1804,7 @@ class SoundingViewModel(
                 isViewingCloudReport = false
             )
         }
+        val activeSectionId = selectedSectionFlow.value.id
         viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
             try {
                 shiftDraftPreferences.clearDraft()
@@ -1757,7 +1814,8 @@ class SoundingViewModel(
                         draft = fresh,
                         dateKey = todayKey,
                         accountName = operator,
-                        recordedAtEpochMs = now
+                        recordedAtEpochMs = now,
+                        sectionId = activeSectionId
                     )
                     if (res.isFailure) {
                         val reason = res.exceptionOrNull()?.localizedMessage ?: "sinkronisasi tertunda"
@@ -1895,6 +1953,7 @@ class SoundingViewModel(
         val calc = uiState.value.calculation ?: return
         val activeAccount = operatorSessionFlow.value.activeAccountName.ifBlank { lastOperatorFlow.value }
         val operatorName = lastOperatorFlow.value.ifBlank { activeAccount }
+        val activeSectionId = selectedSectionFlow.value.id
         val now = System.currentTimeMillis()
 
         viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
@@ -1902,7 +1961,8 @@ class SoundingViewModel(
             val localResult = localRepository.saveCalculation(
                 calc = calc,
                 shiftLabel = "",
-                recordedAtEpochMs = now
+                recordedAtEpochMs = now,
+                sectionId = activeSectionId
             )
             if (localResult.isFailure) {
                 cloudErrorFlow.value = appContext.getString(R.string.msg_local_save_failed)
@@ -1913,7 +1973,8 @@ class SoundingViewModel(
                     calc = calc,
                     accountName = activeAccount,
                     operatorName = operatorName,
-                    recordedAtEpochMs = now
+                    recordedAtEpochMs = now,
+                    sectionId = activeSectionId
                 )
                 if (cloudResult.isSuccess) {
                     cloudErrorFlow.value = null

@@ -85,7 +85,9 @@ fun TankShiftEditBottomSheet(
     val extras = SoundingThemeExtras.colors
 
     var activeTab by remember(row.tankId, initialFocus) { mutableStateOf(initialFocus) }
-    var oilType by remember(row.tankId) { mutableStateOf(row.oilType) }
+    var oilType by remember(row.tankId) {
+        mutableStateOf(CalibrationEngine.normalizeProductName(row.oilType))
+    }
     var summaryNote by remember(row.tankId) { mutableStateOf(row.summaryNote) }
     var detailNote by remember(row.tankId) { mutableStateOf(row.detailNote) }
     var sAwal by remember(row.tankId) { mutableStateOf(row.sAwal) }
@@ -468,7 +470,7 @@ fun TankShiftEditBottomSheet(
                 onClick = {
                     onSave(
                         row.copy(
-                            oilType = oilType.trim(),
+                            oilType = CalibrationEngine.normalizeProductName(oilType),
                             sAwal = sAwal,
                             sAkhir = sAkhir,
                             summaryNote = summaryNote.trim(),

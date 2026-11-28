@@ -669,6 +669,18 @@ class OperatorPreferences(context: Context) {
         }.getOrNull()
     }
 
+    fun loadSelectedSectionId(): String {
+        val raw = safeGetString(KEY_SELECTED_SECTION_ID, null)
+        return com.example.data.model.OperatorSection.normalizeId(raw)
+    }
+
+    fun saveSelectedSectionId(sectionId: String) {
+        val normalized = com.example.data.model.OperatorSection.normalizeId(sectionId)
+        safeEdit {
+            putString(KEY_SELECTED_SECTION_ID, normalized)
+        }
+    }
+
     companion object {
         private const val TAG = "OperatorPreferences"
         private const val PREFS_NAME = "sounding_operator_session_prefs"
@@ -676,6 +688,7 @@ class OperatorPreferences(context: Context) {
         private const val KEY_ACTIVE_OPERATOR_EMAIL = "active_operator_email"
         private const val KEY_IS_LOGGED_IN = "session_is_logged_in"
         private const val KEY_USER_EXPLICITLY_LOGGED_OUT = "session_explicit_logout"
+        private const val KEY_SELECTED_SECTION_ID = "selected_operator_section_id"
         private const val KEY_SAVED_ACCOUNT_NAMES_JSON = "saved_account_names_json"
         private const val KEY_VERIFIED_ACCOUNTS_JSON = "verified_operator_accounts_json"
         private const val KEY_ACCOUNT_EMAIL_BACKUP_JSON = "verified_account_email_backup_json"

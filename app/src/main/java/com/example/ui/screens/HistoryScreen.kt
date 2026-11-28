@@ -485,7 +485,7 @@ private fun RealtimeTankStocksCard(
                                 }
 
                                 Text(
-                                    text = stock.product.ifBlank { "-" },
+                                    text = com.example.data.CalibrationEngine.normalizeProductName(stock.product).ifBlank { "-" },
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,

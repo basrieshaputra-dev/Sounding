@@ -3,72 +3,90 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // =============================================================================
-// E - TXT High-Contrast Executive Palette
-// - Dark Mode: Deep Blue-Charcoal (#0B1412 / #101C19) with elevated cards
-//   (#162622) and crisp input boxes (#1D322D).
-// - Light Mode: Clean Crisp White (#F8FAF9 canvas / #FFFFFF cards / #EFF4F2 inputs)
-//   with distinct borders & subtle elevation.
-// - Brand Accents harmonized with the E - TXT woven emblem:
-//   * Warm Amber / Gold (#F59E0B / #FBBF24) for hero result numbers, active
-//     tonnage & temperature quick-select pills, and key highlights.
-//   * Fresh Emerald / Teal (#10B981 / #14B8A6) for ONLINE • REALTIME & IN SPEC
-//     badges, active icons, and bottom navigation indicator.
+// E - TXT Emerald Luxury Palette
+// - Brand & Accents:
+//   * NavyTeal (#123C35), NavyTealMid (#164C43), NavyTealLight (#206657)
+//   * ForestGreen (#167A60), ForestGreenDeep (#0F5E4B), NeonEmerald (#19A783)
+//   * ForestGreenRich (#48E0B2) for active indicators & luminous dark accents
+//   * Sage / ChampagneGold (#D6B978) & HeaderSubtitleSage (#E9D6A5)
+// - Light Mode:
+//   * Canvas #F3F6F3, Cards #FFFFFF, Result/Inner #ECF2EE, Chip Container #E6F3ED
+//   * Primary Ink #123C35, Secondary Ink #64756E, Borders #DCE6DF / #CAD8D0
+// - Dark Mode:
+//   * Canvas #0B1715, Cards #192B27, Elevated/Result #203832, Chip Container #1B453A
+//   * Primary Ink #F0F5F2, Accent Ink #48E0B2, Secondary Ink #D6B978
+//   * Borders #2B4039 / #34534A
+// - Tank Visuals: Preserved palm oil yellow (#FACC15, #EAB308, #FEF08A, #CA8A04)
+//   and industrial steel/support tones.
 // =============================================================================
 
-// Brand Core Accents (harmonized with E - TXT logo)
-val AmberGold = Color(0xFFF59E0B)              // Active preset pills & warm gold accents (Light)
-val AmberGoldBright = Color(0xFFFBBF24)        // Luminous gold numbers & active pills (Dark)
-val AmberReadableLight = Color(0xFFB45309)     // High-contrast rich amber text on #FFFFFF cards
-val OnAmberDeepInk = Color(0xFF1A1202)         // Sharp espresso-black ink on #F59E0B / #FBBF24
-val AmberSoftContainerLight = Color(0xFFFEF3C7)
-val AmberSoftContainerDark = Color(0xFF332609)
+// Emerald Luxury Brand Core Tokens
+val NavyTeal = Color(0xFF123C35)               // Primary brand deep emerald-teal
+val NavyTealMid = Color(0xFF164C43)            // Mid brand gradient anchor
+val NavyTealLight = Color(0xFF206657)          // Light brand gradient anchor
+val ForestGreen = Color(0xFF167A60)            // Primary CTA & interactive emerald (Light)
+val ForestGreenDeep = Color(0xFF0F5E4B)        // Deep emerald gradient / hover anchor
+val NeonEmerald = Color(0xFF19A783)            // Luminous emerald accent & online indicator
+val ForestGreenRich = Color(0xFF48E0B2)        // Active indicator & radiant dark accent
+val ChampagneGold = Color(0xFFD6B978)          // Luxury champagne gold accent & dark secondary ink
+val Sage = ChampagneGold                       // Named alias for ChampagneGold (#D6B978)
+val HeaderSubtitleSage = Color(0xFFE9D6A5)     // Champagne subtitle ink on deep emerald header
 
-val EmeraldFresh = Color(0xFF10B981)           // Fresh emerald status badges, active icons, nav
-val TealFresh = Color(0xFF14B8A6)              // Fresh teal highlight & secondary accent
-val EmeraldDeepPrimary = Color(0xFF059669)     // Crisp readable emerald CTA / accent on Light Mode
-val EmeraldDarker = Color(0xFF047857)          // Deep emerald gradient anchor
-val EmeraldHeaderStart = Color(0xFF0A2E28)     // Deep teal-emerald header start (Light)
-val EmeraldHeaderMid = Color(0xFF0D4A3F)       // Rich teal-emerald header mid (Light)
-val EmeraldHeaderEnd = Color(0xFF0F6B5B)       // Fresh teal header end (Light)
-val OnEmeraldWhite = Color(0xFFFFFFFF)         // Crisp white text on Light Emerald CTAs
-val OnEmeraldDarkInk = Color(0xFF042219)       // Sharp dark ink on bright #10B981 / #14B8A6 (Dark)
+// Warm Champagne / Gold Highlights (harmonized with Emerald Luxury)
+val AmberGold = ChampagneGold                  // Champagne gold accent (Light / nav shimmer)
+val AmberGoldBright = HeaderSubtitleSage       // Luminous champagne gold highlight (Dark)
+val AmberReadableLight = Color(0xFF7C5E22)     // High-contrast bronze-gold ink on #FFFFFF cards
+val OnAmberDeepInk = Color(0xFF12211C)         // Crisp dark ink on champagne gold pills
+val AmberSoftContainerLight = Color(0xFFF6EFE0)
+val AmberSoftContainerDark = Color(0xFF2B281B)
 
-// Light Mode Core Tokens — Clean Crisp White & Structured Contrast
-val LightCleanCanvas = Color(0xFFF8FAF9)       // Main background canvas (#F8FAF9)
+// Emerald / Teal Semantic Aliases
+val EmeraldFresh = NeonEmerald                 // #19A783 status badges, active icons, nav
+val TealFresh = ForestGreenRich                // #48E0B2 luminous emerald-mint highlight
+val EmeraldDeepPrimary = ForestGreen           // #167A60 readable CTA / accent (Light)
+val EmeraldDarker = ForestGreenDeep            // #0F5E4B deep emerald gradient anchor
+val EmeraldHeaderStart = NavyTeal              // #123C35 header start
+val EmeraldHeaderMid = NavyTealMid             // #164C43 header mid
+val EmeraldHeaderEnd = NavyTealLight           // #206657 header end
+val OnEmeraldWhite = Color(0xFFFFFFFF)         // Crisp white ink on Light Emerald CTAs
+val OnEmeraldDarkInk = Color(0xFF0B1715)       // Sharp deep ink on bright #48E0B2 / #19A783 (Dark)
+
+// Light Mode Core Tokens — Emerald Luxury Light
+val LightCleanCanvas = Color(0xFFF3F6F3)       // Main background canvas (#F3F6F3)
 val LightPureWhiteCard = Color(0xFFFFFFFF)     // Primary card surface (#FFFFFF)
-val LightInputSurface = Color(0xFFEFF4F2)      // Input fields & inner containers
-val LightBorderCrisp = Color(0xFFD0DDD8)       // Clear card & input divider/border
-val LightOutlineStrong = Color(0xFFB5C7C0)     // Stronger border for inputs & unselected chips
-val LightEmeraldContainer = Color(0xFFD1FAE5)  // Fresh emerald soft pill / nav indicator (Light)
-val LightOnEmeraldContainer = Color(0xFF065F46)// Deep readable emerald ink (Light)
-val LightInkCrisp = Color(0xFF0F1E1B)          // Sharp primary text & numbers
-val LightInkMuted = Color(0xFF4B615B)          // Secondary / supporting text
-val LightInkEmpty = Color(0xFF8CA099)          // Dimmed empty / "-" value ink
+val LightInputSurface = Color(0xFFECF2EE)      // Result surface, input fields & inner containers (#ECF2EE)
+val LightBorderCrisp = Color(0xFFDCE6DF)       // Subtle card & divider border (#DCE6DF)
+val LightOutlineStrong = Color(0xFFCAD8D0)     // Stronger border for inputs & chips (#CAD8D0)
+val LightEmeraldContainer = Color(0xFFE6F3ED)  // Chip / pill / nav indicator container (#E6F3ED)
+val LightOnEmeraldContainer = NavyTeal         // Deep emerald ink on #E6F3ED (#123C35)
+val LightInkCrisp = NavyTeal                   // Primary text & numbers (#123C35)
+val LightInkMuted = Color(0xFF64756E)          // Secondary / supporting text (#64756E)
+val LightInkEmpty = Color(0xFF8E9F98)          // Dimmed empty / "-" value ink
 
-// Dark Mode Core Tokens — Deep Blue-Charcoal (#0B1412 / #101C19) & Elevated Surfaces
-val DarkDeepCanvas = Color(0xFF0B1412)         // Main background canvas (#0B1412)
-val DarkAltCanvas = Color(0xFF101C19)          // Secondary canvas / bottom sheets / nav bar (#101C19)
-val DarkElevatedCard = Color(0xFF162622)       // Elevated card surface (#162622)
-val DarkInputSurface = Color(0xFF1D322D)       // Input boxes & inner containers (#1D322D)
-val DarkBorderCrisp = Color(0xFF28423B)        // Subtle crisp border separating cards & boxes
-val DarkOutlineStrong = Color(0xFF33544B)      // Clear outline for inputs & unselected chips
-val DarkHeaderStart = Color(0xFF0D1D1A)        // Deep charcoal-teal header start (Dark)
-val DarkHeaderMid = Color(0xFF122823)          // Deep charcoal-teal header mid (Dark)
-val DarkHeaderEnd = Color(0xFF15322C)          // Deep charcoal-teal header end (Dark)
-val DarkEmeraldContainer = Color(0xFF12382E)   // Fresh dark emerald active nav / badge container
-val DarkOnEmeraldContainer = Color(0xFF6EE7B7) // Luminous mint-emerald ink on dark container
-val DarkInkCrisp = Color(0xFFF1F7F5)           // Ultra-sharp primary text & numeric values (Dark)
-val DarkInkMuted = Color(0xFF9BB4AD)           // Secondary / supporting text (Dark)
-val DarkInkEmpty = Color(0xFF5D766F)           // Dimmed empty / "-" ink (Dark)
+// Dark Mode Core Tokens — Emerald Luxury Dark
+val DarkDeepCanvas = Color(0xFF0B1715)         // Main background canvas (#0B1715)
+val DarkAltCanvas = Color(0xFF10201D)          // Secondary canvas / bottom sheets / nav bar
+val DarkElevatedCard = Color(0xFF192B27)       // Card surface (#192B27)
+val DarkInputSurface = Color(0xFF203832)       // Elevated / result / input surface (#203832)
+val DarkBorderCrisp = Color(0xFF2B4039)        // Subtle card & box border (#2B4039)
+val DarkOutlineStrong = Color(0xFF34534A)      // Stronger outline for inputs & results (#34534A)
+val DarkHeaderStart = NavyTeal                 // Deep emerald header start (#123C35)
+val DarkHeaderMid = NavyTealMid                // Deep emerald header mid (#164C43)
+val DarkHeaderEnd = NavyTealLight              // Deep emerald header end (#206657)
+val DarkEmeraldContainer = Color(0xFF1B453A)   // Chip / pill / nav indicator container (#1B453A)
+val DarkOnEmeraldContainer = ForestGreenRich   // Radiant emerald accent ink (#48E0B2)
+val DarkInkCrisp = Color(0xFFF0F5F2)           // Primary text & numeric values (#F0F5F2)
+val DarkInkMuted = ChampagneGold               // Secondary luxury champagne ink (#D6B978)
+val DarkInkEmpty = Color(0xFF6C847C)           // Dimmed empty / "-" ink
 
 // Named Aliases (kept for backward compatibility across existing screens & JPG generators)
 val WarmSandCanvas = LightCleanCanvas
 val WarmOffWhiteCard = LightPureWhiteCard
 val SoftSandContainer = LightInputSurface
 val WarmBorderSubtle = LightBorderCrisp
-val SagePrimary = EmeraldDeepPrimary
-val SagePrimaryDeep = EmeraldHeaderStart
-val SagePrimarySoft = TealFresh
+val SagePrimary = ForestGreen
+val SagePrimaryDeep = NavyTeal
+val SagePrimarySoft = NeonEmerald
 val OnSageWhite = OnEmeraldWhite
 val SageHighlightContainer = LightEmeraldContainer
 val SageOnHighlight = LightOnEmeraldContainer
@@ -80,7 +98,7 @@ val CharcoalCanvas = DarkDeepCanvas
 val CharcoalSurface = DarkElevatedCard
 val CharcoalInnerContainer = DarkInputSurface
 val CharcoalBorderSubtle = DarkBorderCrisp
-val SageMintPrimary = EmeraldFresh
+val SageMintPrimary = ForestGreenRich
 val OnSageMintInk = OnEmeraldDarkInk
 val SageMintHeaderStart = DarkHeaderStart
 val SageMintHeaderMid = DarkHeaderMid
@@ -91,34 +109,26 @@ val CharcoalInkPrimary = DarkInkCrisp
 val CharcoalInkSecondary = DarkInkMuted
 val CharcoalInkEmpty = DarkInkEmpty
 
-val NavyTeal = EmeraldHeaderStart
-val NavyTealMid = EmeraldHeaderMid
-val NavyTealLight = TealFresh
-val ForestGreen = EmeraldDeepPrimary
-val ForestGreenDeep = EmeraldDarker
-val ForestGreenRich = EmeraldFresh
-val Sage = Color(0xFF5EEAD4)
 val SageSoftContainer = LightEmeraldContainer
 val SageDarkContainer = DarkEmeraldContainer
 val SoftGrey = LightBorderCrisp
 
-val BrandDeepTeal = EmeraldHeaderStart
-val BrandDeepTealHover = EmeraldDeepPrimary
-val BrandEmeraldMid = TealFresh
-val BrandLeafGreen = EmeraldFresh
-val BrandLeafGreenBright = EmeraldFresh
-val BrandLeafGreenLightTint = TealFresh
+val BrandDeepTeal = NavyTeal
+val BrandDeepTealHover = ForestGreen
+val BrandEmeraldMid = NavyTealLight
+val BrandLeafGreen = NeonEmerald
+val BrandLeafGreenBright = ForestGreenRich
+val BrandLeafGreenLightTint = NeonEmerald
 val BrandLeafGreenSoftBg = LightEmeraldContainer
 val BrandLeafGreenDarkBg = DarkEmeraldContainer
 
 // Action & Header Status Tokens
-val LimeAccent = EmeraldFresh
-val LimeBright = Color(0xFF34D399)
-val LimeDeepReadable = EmeraldDeepPrimary
+val LimeAccent = NeonEmerald
+val LimeBright = ForestGreenRich
+val LimeDeepReadable = ForestGreen
 val OnLimeInk = OnEmeraldWhite
-val SaveGradientGreen = EmeraldDarker
-val HeaderSubtitleSage = Color(0xFFA7F3D0)
-val OnlineActiveDot = Color(0xFF10B981)
+val SaveGradientGreen = ForestGreenDeep
+val OnlineActiveDot = ForestGreenRich
 
 // Light Mode Surface Aliases
 val LightPageCanvas = LightCleanCanvas
@@ -132,12 +142,12 @@ val LightCardBorder = LightBorderCrisp
 val LightProgressTrack = LightInputSurface
 
 // Light Mode Result & Warning
-val LightResultSurface = Color(0xFFECFDF5)
-val LightResultBorder = Color(0xFFA7F3D0)
+val LightResultSurface = Color(0xFFECF2EE)
+val LightResultBorder = Color(0xFFCAD8D0)
 val LightMetricBorder = LightBorderCrisp
 val LightWarnSurface = Color(0xFFFEF3C7)
-val LightWarnBorder = Color(0xFFF59E0B)
-val LightWarnText = Color(0xFF92400E)
+val LightWarnBorder = Color(0xFFD6B978)
+val LightWarnText = Color(0xFF7C5E22)
 
 // Dark Mode Surface Aliases
 val DarkPageCanvas = DarkDeepCanvas
@@ -152,13 +162,13 @@ val DarkCardBorder = DarkBorderCrisp
 val DarkProgressTrack = DarkInputSurface
 
 // Dark Mode Readable Accents & Result
-val DarkReadableTeal = TealFresh
-val DarkResultSurface = Color(0xFF122621)
-val DarkResultBorder = Color(0xFF235245)
+val DarkReadableTeal = ForestGreenRich
+val DarkResultSurface = Color(0xFF203832)
+val DarkResultBorder = Color(0xFF34534A)
 val DarkMetricBorder = DarkBorderCrisp
-val DarkWarnSurface = Color(0xFF362409)
-val DarkWarnBorder = Color(0xFFF59E0B)
-val DarkWarnText = Color(0xFFFDE68A)
+val DarkWarnSurface = Color(0xFF2F2816)
+val DarkWarnBorder = ChampagneGold
+val DarkWarnText = HeaderSubtitleSage
 
 // Error / Destructive Accents
 val RedErrorLight = Color(0xFFDC2626)
@@ -168,7 +178,7 @@ val RedErrorDark = Color(0xFFFCA5A5)
 val RedErrorContainerDark = Color(0xFF450A0A)
 val RedOnErrorContainerDark = Color(0xFFFECACA)
 
-// Real Industrial Tank Visual & Bright Palm Oil Yellow (#FACC15 / #EAB308) — Preserved
+// Real Industrial Tank Visual & Bright Palm Oil Yellow (#FACC15 / #EAB308 / #FEF08A / #CA8A04) — Preserved
 val OilYellowBright = Color(0xFFFACC15)
 val OilYellowDeep = Color(0xFFEAB308)
 val OilYellowHighlight = Color(0xFFFEF08A)
@@ -190,3 +200,32 @@ val TankSupportBlueLight = Color(0xFF1D6296)
 val TankSupportBlueDark = Color(0xFF3889C4)
 val TankRailingSafetyYellow = Color(0xFFEAB308)
 val TankRailingOutline = Color(0xFF713F12)
+
+// Operator Section Home Cards (Light & Dark)
+val SectionActiveBgLight = Color(0xFFEBF5EE)
+val SectionActiveBorderLight = Color(0xFFB7DFC5)
+val SectionActiveBadgeBgLight = Color(0xFFD1F0DB)
+val SectionActiveBadgeTextLight = Color(0xFF0D6E43)
+val SectionActiveIconBgLight = Color(0xFFD7EFE0)
+val SectionActiveIconTintLight = Color(0xFF0A6A3F)
+
+val SectionActiveBgDark = Color(0xFF162E22)
+val SectionActiveBorderDark = Color(0xFF255940)
+val SectionActiveBadgeBgDark = Color(0xFF1F4A35)
+val SectionActiveBadgeTextDark = Color(0xFF48E0B2)
+val SectionActiveIconBgDark = Color(0xFF1E4432)
+val SectionActiveIconTintDark = Color(0xFF48E0B2)
+
+val SectionInactiveBgLight = Color(0xFFF3F4F6)
+val SectionInactiveBorderLight = Color(0xFFE2E5EA)
+val SectionInactiveBadgeBgLight = Color(0xFFE5E7EB)
+val SectionInactiveBadgeTextLight = Color(0xFF5F6874)
+val SectionInactiveIconBgLight = Color(0xFFE7E9ED)
+val SectionInactiveIconTintLight = Color(0xFF64707D)
+
+val SectionInactiveBgDark = Color(0xFF1E2422)
+val SectionInactiveBorderDark = Color(0xFF2F3935)
+val SectionInactiveBadgeBgDark = Color(0xFF2B3330)
+val SectionInactiveBadgeTextDark = Color(0xFF9CA8A4)
+val SectionInactiveIconBgDark = Color(0xFF28302D)
+val SectionInactiveIconTintDark = Color(0xFF8E9B96)

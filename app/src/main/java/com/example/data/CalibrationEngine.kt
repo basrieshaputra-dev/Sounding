@@ -21,16 +21,19 @@ object CalibrationEngine {
 
     private val LEGACY_PRODUCT_NAME_MAP = mapOf(
         "STEARIN (RPS)" to "RBDPS",
-        "RHBDPKL MP 32-38" to "RHBDPKL",
-        "RHBDPKO MP 34-36" to "RHBDPKO"
+        "RHBDPKL MP 32-38" to "RHKL",
+        "RHBDPKO MP 34-36" to "RHKO",
+        "RHBDPKS" to "RHKS",
+        "RHBDPKO" to "RHKO",
+        "RHBDPKL" to "RHKL"
     )
 
     val DEFAULT_FAVORITE_PRODUCTS: List<String> = listOf(
         "RBDPO",
         "RBDPS",
-        "RHBDPKS",
-        "RHBDPKO",
-        "RHBDPKL"
+        "RHKS",
+        "RHKO",
+        "RHKL"
     )
 
     private val DEFAULT_FAVORITE_RANK: Map<String, Int> =
@@ -138,7 +141,7 @@ object CalibrationEngine {
                     tableLevel = tableLevel,
                     tRef = tRef,
                     capacityTon = capacityTon,
-                    defaultProduct = defaultProduct,
+                    defaultProduct = normalizeProductName(defaultProduct),
                     isManualKg = isManualKg || calTable.isBlank()
                 )
             )
@@ -216,7 +219,7 @@ object CalibrationEngine {
     ) {
         reader.beginObject()
         while (reader.hasNext()) {
-            val product = reader.nextName()
+            val product = normalizeProductName(reader.nextName())
             val temps = HashMap<Int, Double>(96)
             reader.beginObject()
             while (reader.hasNext()) {

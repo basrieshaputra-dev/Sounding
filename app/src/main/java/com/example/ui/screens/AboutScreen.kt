@@ -749,24 +749,24 @@ private fun AboutHeroIdentityCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Company Logo Badge (proportional in Warm Off-White #FFFDF8 container)
+            // E - TXT Woven Logo Badge
             Surface(
                 modifier = Modifier
                     .size(64.dp)
                     .testTag("about_company_logo_badge"),
                 shape = RoundedCornerShape(18.dp),
-                color = extras.logoBadgeSurface,
+                color = Color.White,
                 shadowElevation = 3.dp
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(11.dp),
+                        .padding(4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.ic_company_logo),
-                        contentDescription = stringResource(R.string.cd_company_logo),
+                        painter = painterResource(id = R.drawable.ic_launcher_etxt_foreground),
+                        contentDescription = stringResource(R.string.cd_splash_logo),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )

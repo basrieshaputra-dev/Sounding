@@ -6,6 +6,7 @@ import com.example.data.CalibrationEngine
 import com.example.data.local.LicenseManager
 import com.example.data.local.LicenseState
 import com.example.data.local.OperatorIdentityFormatter
+import com.example.data.model.OperatorSection
 import com.example.data.model.ShiftDraftEngine
 import com.example.data.model.ShiftReportDraft
 import com.example.data.model.SoundingCalculation
@@ -222,7 +223,8 @@ class FirestoreSoundingRepository(
         calc: SoundingCalculation,
         accountName: String,
         operatorName: String,
-        recordedAtEpochMs: Long
+        recordedAtEpochMs: Long,
+        sectionId: String = OperatorSection.PREBLEND.id
     ): Result<String> {
         var path = FirestorePlantConfig.COLLECTION_SOUNDING_HISTORY
         return try {
@@ -242,6 +244,7 @@ class FirestoreSoundingRepository(
             )
             val cleanOperator = operatorName.trim().ifBlank { normalizedAccount }.take(100)
             val cleanNote = calc.note.trim().take(300)
+            val cleanSectionId = OperatorSection.normalizeId(sectionId).take(40)
             val safeTonase = round(calc.stockTon * 1000.0) / 1000.0
 
             val historyRef = firestore.collection(FirestorePlantConfig.COLLECTION_SOUNDING_HISTORY).document()
@@ -251,6 +254,7 @@ class FirestoreSoundingRepository(
 
             val historyPayload = mapOf(
                 "plantUnit" to FirestorePlantConfig.PLANT_UNIT,
+                "sectionId" to cleanSectionId,
                 "userId" to uid,
                 "dateKey" to dateKey,
                 "dateLabel" to dateLabel,
@@ -276,6 +280,7 @@ class FirestoreSoundingRepository(
 
             val tankStockPayload = mapOf(
                 "plantUnit" to FirestorePlantConfig.PLANT_UNIT,
+                "sectionId" to cleanSectionId,
                 "tankId" to cleanTankId,
                 "product" to normalizedProduct,
                 "soundingCm" to calc.sounding,
@@ -344,7 +349,8 @@ class FirestoreSoundingRepository(
         draft: ShiftReportDraft,
         dateKey: String,
         accountName: String,
-        recordedAtEpochMs: Long = System.currentTimeMillis()
+        recordedAtEpochMs: Long = System.currentTimeMillis(),
+        sectionId: String = OperatorSection.PREBLEND.id
     ): Result<String> {
         var path = FirestorePlantConfig.COLLECTION_SHIFT_REPORTS
         return try {
@@ -367,9 +373,11 @@ class FirestoreSoundingRepository(
             val draftJson = FirestorePlantConfig.serializeShiftDraft(draftWithTime).take(59_000)
             val totalAwal = ShiftDraftEngine.totalInitialKg(draft.tankRows).coerceAtLeast(0L)
             val totalAkhir = ShiftDraftEngine.totalFinalKg(draft.tankRows).coerceAtLeast(0L)
+            val cleanSectionId = OperatorSection.normalizeId(sectionId).take(40)
 
             val payload = mapOf(
                 "plantUnit" to FirestorePlantConfig.PLANT_UNIT,
+                "sectionId" to cleanSectionId,
                 "dateKey" to safeDateKey,
                 "dateLabel" to draft.dateLabel.trim().ifBlank { safeDateKey }.take(80),
                 "timeLabel" to timeLabel,

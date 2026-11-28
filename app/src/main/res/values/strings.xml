@@ -3,7 +3,7 @@
     <string name="app_header_title">E - TXT</string>
     <string name="app_header_subtitle">FAC - SPECIALTY FATS - TEXTURIZING</string>
     <string name="app_header_credit">App By. Basri syaputra ID 11536</string>
-    <string name="splash_deployed_label">Deployed &amp; Developed by</string>
+    <string name="splash_deployed_label">Built &amp; Deployed by</string>
     <string name="splash_deployed_author">Basri Syaputra • ID 11536</string>
     <string name="cd_splash_logo">Logo aplikasi E - TXT</string>
 
@@ -55,6 +55,8 @@
     <string name="diagram_max_height_format">Maks: %1$d cm</string>
     <string name="diagram_label_high_level">High Level (cm)</string>
     <string name="diagram_label_table_vol">Volume Tabel (L)</string>
+    <string name="diagram_label_corrected_vol">Volume (× VCF)</string>
+    <string name="diagram_corrected_vol_sub_format">%1$s cm • Ref %2$s°C</string>
     <string name="diagram_label_total_stock">Total Stock (kg)</string>
     <string name="diagram_label_fill_percent">Persentase Isi</string>
     <string name="diagram_label_temp">Suhu Minyak</string>
@@ -62,20 +64,22 @@
     <string name="diagram_label_density">Density</string>
     <string name="diagram_density_unit">kg/L</string>
     <string name="diagram_overfill_badge">Melebihi Kapasitas</string>
-    <string name="cd_tank_diagram">Diagram tangki silinder %1$s, volume tabel %2$s liter, total stok %3$s kilogram, suhu %4$s derajat Celsius</string>
+    <string name="cd_tank_diagram">Diagram tangki silinder %1$s, volume terkoreksi %2$s liter, total stok %3$s kilogram, suhu %4$s derajat Celsius</string>
     <string name="cd_edit_total_stock">Edit Total Stock dalam kilogram</string>
 
     <!-- Results Card -->
     <string name="result_card_title">Hasil Perhitungan Stok</string>
     <string name="metric_total_volume">Total Volume (L)</string>
+    <string name="metric_correction_factor">Faktor Koreksi (%1$s°C)</string>
     <string name="metric_stock_kg">Total Stock (kg)</string>
     <string name="metric_stock_ton">Tonase (MT)</string>
     <string name="detail_high_level">High Level (Cm)</string>
     <string name="detail_table_vol">Volume Tabel (%1$d cm)</string>
     <string name="detail_fraction">Pecahan (%1$s × %2$s)</string>
     <string name="detail_total_vol">Total Volume</string>
+    <string name="detail_corrected_vol">Volume (× VCF)</string>
     <string name="detail_density">Density (%1$s°C)</string>
-    <string name="detail_vcf">VCF (Ref %1$s°C)</string>
+    <string name="detail_vcf">Faktor Koreksi (%1$s°C)</string>
 
     <!-- Actions & Empty State -->
     <string name="action_save_history">Simpan ke Riwayat</string>
@@ -499,4 +503,17 @@
     <string name="msg_update_browser_failed">Tidak dapat membuka browser untuk mengunduh APK pada perangkat ini.</string>
     <string name="cd_dismiss_update_banner">Tutup notifikasi pembaruan</string>
     <string name="cd_temp_preset_format">Pilih cepat suhu %1$d derajat Celcius</string>
+
+    <!-- Operator Section Home -->
+    <string name="section_home_title">Pilih Bagian Operasional</string>
+    <string name="section_home_subtitle">Pilih area kerja untuk membuka modul operasional E - TXT.</string>
+    <string name="section_badge_active">Aktif</string>
+    <string name="section_badge_coming_soon">Menyusul</string>
+    <string name="section_subtext_available">Tersedia</string>
+    <string name="section_subtext_development">Pengembangan</string>
+    <string name="msg_section_under_development">Bagian ini sedang dikembangkan</string>
+    <string name="action_switch_section">Ganti Bagian</string>
+    <string name="cd_switch_section">Ganti bagian operator</string>
+    <string name="cd_section_card_available">Buka bagian %1$s, status aktif dan tersedia</string>
+    <string name="cd_section_card_unavailable">Bagian %1$s, status menyusul sedang dalam pengembangan</string>
 </resources>

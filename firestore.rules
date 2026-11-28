@@ -36,6 +36,11 @@ service cloud.firestore {
         && val.matches('^[a-z0-9._-]+$');
     }
 
+    function isValidOptionalSectionId(data) {
+      return !('sectionId' in data)
+        || (data.sectionId is string && data.sectionId.size() >= 1 && data.sectionId.size() <= 40);
+    }
+
     function isValidCurrentTankStock(data) {
       return data.keys().hasAll([
           'plantUnit', 'tankId', 'product', 'soundingCm', 'tableLevelCm',
@@ -45,13 +50,14 @@ service cloud.firestore {
           'updatedByUid', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'plantUnit', 'tankId', 'product', 'soundingCm', 'tableLevelCm',
+          'plantUnit', 'sectionId', 'tankId', 'product', 'soundingCm', 'tableLevelCm',
           'highLevelCm', 'totalVolumeL', 'totalStockKg', 'tonase', 'temp',
           'density', 'vcf', 'manualKg', 'note', 'accountName', 'operatorName',
           'dateKey', 'dateLabel', 'timeLabel', 'recordedAtEpochMs',
           'updatedByUid', 'updatedAt'
         ])
         && data.plantUnit == 'FAC-TEXTURIZING'
+        && isValidOptionalSectionId(data)
         && data.tankId is string && data.tankId.size() >= 1 && data.tankId.size() <= 24
         && data.product is string && data.product.size() <= 100
         && data.soundingCm is number && data.soundingCm >= -500 && data.soundingCm <= 5000
@@ -84,13 +90,14 @@ service cloud.firestore {
           'recordedAtEpochMs', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'plantUnit', 'userId', 'dateKey', 'dateLabel', 'timeLabel',
+          'plantUnit', 'sectionId', 'userId', 'dateKey', 'dateLabel', 'timeLabel',
           'accountName', 'operatorName', 'tankId', 'product',
           'soundingCm', 'tableLevelCm', 'highLevelCm', 'temp', 'totalVolumeL',
           'density', 'vcf', 'totalStockKg', 'tonase', 'manualKg', 'note',
           'recordedAtEpochMs', 'createdAt'
         ])
         && data.plantUnit == 'FAC-TEXTURIZING'
+        && isValidOptionalSectionId(data)
         && data.userId is string && data.userId == request.auth.uid
         && data.dateKey is string && data.dateKey.size() >= 1 && data.dateKey.size() <= 20
         && data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60
@@ -122,12 +129,13 @@ service cloud.firestore {
           'updatedByUid', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'plantUnit', 'dateKey', 'dateLabel', 'timeLabel', 'accountName',
+          'plantUnit', 'sectionId', 'dateKey', 'dateLabel', 'timeLabel', 'accountName',
           'operatorName', 'nbNote', 'totalAwalKg', 'totalAkhirKg',
           'transferCount', 'draftJson', 'recordedAtEpochMs',
           'updatedByUid', 'updatedAt'
         ])
         && data.plantUnit == 'FAC-TEXTURIZING'
+        && isValidOptionalSectionId(data)
         && data.dateKey is string && data.dateKey.size() >= 1 && data.dateKey.size() <= 20
         && data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 80
         && data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 20
@@ -155,7 +163,7 @@ service cloud.firestore {
         && isValidCurrentTankStock(incoming())
         && incoming().tankId == existing().tankId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'product', 'soundingCm', 'tableLevelCm', 'highLevelCm',
+          'sectionId', 'product', 'soundingCm', 'tableLevelCm', 'highLevelCm',
           'totalVolumeL', 'totalStockKg', 'tonase', 'temp', 'density',
           'vcf', 'manualKg', 'note', 'accountName', 'operatorName',
           'dateKey', 'dateLabel', 'timeLabel', 'recordedAtEpochMs',
@@ -189,7 +197,7 @@ service cloud.firestore {
         && isValidShiftReport(incoming())
         && incoming().dateKey == existing().dateKey
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'dateLabel', 'timeLabel', 'accountName', 'operatorName', 'nbNote',
+          'sectionId', 'dateLabel', 'timeLabel', 'accountName', 'operatorName', 'nbNote',
           'totalAwalKg', 'totalAkhirKg', 'transferCount', 'draftJson',
           'recordedAtEpochMs', 'updatedByUid', 'updatedAt',
           'shift', 'operatorId', 'operatorUsername'

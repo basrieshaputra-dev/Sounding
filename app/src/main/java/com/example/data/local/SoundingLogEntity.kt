@@ -1,7 +1,9 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.example.data.model.OperatorSection
 
 @Entity(tableName = "sounding_logs")
 data class SoundingLogEntity(
@@ -22,5 +24,7 @@ data class SoundingLogEntity(
     val stockKg: Long,
     val stockTon: Double,
     val isManualKg: Boolean = false,
-    val note: String = ""
+    val note: String = "",
+    @ColumnInfo(defaultValue = "'PREBLEND'")
+    val sectionId: String = OperatorSection.PREBLEND.id
 )

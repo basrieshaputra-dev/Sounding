@@ -5,6 +5,7 @@ import com.example.data.CalibrationEngine
 import com.example.data.local.LicenseManager
 import com.example.data.local.OperatorIdentityFormatter
 import com.example.data.local.SoundingLogEntity
+import com.example.data.model.OperatorSection
 import com.example.data.model.ShiftReportDraft
 import com.example.util.SoundingFormatters
 import com.google.firebase.Timestamp
@@ -97,7 +98,7 @@ object FirestorePlantConfig {
                 row.copy(
                     tankId = tankId,
                     group = safeGroup,
-                    oilType = row.oilType ?: "",
+                    oilType = CalibrationEngine.normalizeProductName(row.oilType ?: ""),
                     sAwal = safeAwal,
                     sAkhir = safeAkhir,
                     summaryNote = row.summaryNote ?: "",
@@ -158,11 +159,15 @@ data class CurrentTankStockDoc(
     val recordedAtEpochMs: Long = 0L,
     val updatedByUid: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null,
+    val sectionId: String? = OperatorSection.PREBLEND.id,
     // Legacy read fallbacks for earlier cloud documents
     val lastOperator: String = "",
     val operatorId: String = "",
     val operatorUsername: String = ""
 ) {
+    val effectiveSectionId: String
+        get() = OperatorSection.normalizeId(sectionId)
+
     val updatedAtEpochMs: Long
         get() = recordedAtEpochMs.takeIf { it > 0L } ?: updatedAt?.toDate()?.time ?: 0L
 
@@ -203,10 +208,14 @@ data class SoundingHistoryDoc(
     val note: String = "",
     val recordedAtEpochMs: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
+    val sectionId: String? = OperatorSection.PREBLEND.id,
     // Legacy read fallbacks for earlier cloud documents
     val operatorId: String = "",
     val operatorUsername: String = ""
 ) {
+    val effectiveSectionId: String
+        get() = OperatorSection.normalizeId(sectionId)
+
     fun effectiveEpochMs(): Long {
         if (recordedAtEpochMs > 0L) return recordedAtEpochMs
         return createdAt?.toDate()?.time ?: 0L
@@ -242,7 +251,8 @@ data class SoundingHistoryDoc(
             stockKg = totalStockKg,
             stockTon = tonase,
             isManualKg = manualKg,
-            note = note
+            note = note,
+            sectionId = effectiveSectionId
         )
     }
 }
@@ -265,10 +275,14 @@ data class ShiftReportCloudDoc(
     val recordedAtEpochMs: Long = 0L,
     val updatedByUid: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null,
+    val sectionId: String? = OperatorSection.PREBLEND.id,
     // Legacy read fallbacks for earlier cloud documents
     val operatorId: String = "",
     val operatorUsername: String = ""
 ) {
+    val effectiveSectionId: String
+        get() = OperatorSection.normalizeId(sectionId)
+
     val updatedAtEpochMs: Long
         get() = updatedAt?.toDate()?.time ?: recordedAtEpochMs
 

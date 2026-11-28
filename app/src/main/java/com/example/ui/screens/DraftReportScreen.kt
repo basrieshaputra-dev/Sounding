@@ -796,7 +796,7 @@ private fun FieldTankStockCell(
     }
 
     val productSummary = remember(row.oilType, row.summaryNote) {
-        val oil = row.oilType.trim()
+        val oil = com.example.data.CalibrationEngine.normalizeProductName(row.oilType)
         val note = row.summaryNote.trim()
         when {
             oil.isNotEmpty() -> oil

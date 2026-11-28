@@ -805,11 +805,14 @@ private fun CalculationResultCard(calc: SoundingCalculation) {
                     )
                 } else {
                     MetricBox(
-                        label = stringResource(R.string.metric_total_volume),
-                        value = "${SoundingFormatters.formatIndonesianNumber(calc.totalVol)} L",
+                        label = stringResource(
+                            R.string.metric_correction_factor,
+                            SoundingFormatters.formatCompact(calc.tRef)
+                        ),
+                        value = SoundingFormatters.formatFixed(calc.vcf, 7),
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("metric_total_volume")
+                            .testTag("metric_correction_factor")
                     )
                     MetricBox(
                         label = stringResource(R.string.metric_stock_kg),
@@ -872,18 +875,16 @@ private fun CalculationResultCard(calc: SoundingCalculation) {
                         emphasize = true
                     )
                     DetailRow(
+                        label = stringResource(R.string.detail_corrected_vol),
+                        value = "${SoundingFormatters.formatIndonesianFixed(calc.correctedVol, 2)} L",
+                        emphasize = true
+                    )
+                    DetailRow(
                         label = stringResource(
                             R.string.detail_density,
                             SoundingFormatters.formatCompact(calc.temp)
                         ),
                         value = SoundingFormatters.formatFixed(calc.density, 4)
-                    )
-                    DetailRow(
-                        label = stringResource(
-                            R.string.detail_vcf,
-                            SoundingFormatters.formatCompact(calc.tRef)
-                        ),
-                        value = SoundingFormatters.formatFixed(calc.vcf, 7)
                     )
                     DetailRow(
                         label = stringResource(R.string.metric_stock_ton),
@@ -920,10 +921,19 @@ private fun MetricBox(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            val labelStyle = if (label.length > 18) {
+                MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    letterSpacing = 0.sp
+                )
+            } else {
+                MaterialTheme.typography.labelSmall
+            }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = labelStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

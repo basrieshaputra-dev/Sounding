@@ -10,13 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,38 +41,31 @@ private val SplashMutedSlateText = Color(0xFF5A6B67)
 
 /**
  * Full-bleed pure white (#FFFFFF) opening splash screen for E - TXT.
- * Displays the woven E - TXT emblem seamlessly on white with a crisp fade + pop entrance
- * (~600ms) and developer/deploy attribution pinned cleanly at the bottom, then hands off
- * smoothly after ~1.35s without delaying background auto-login or Firebase initialization.
+ * Pixel-aligned with the Android native launcher splash (176.dp centered E - TXT emblem on
+ * pure white) so the transition from app tap to Compose splash is seamless with zero flash,
+ * followed by a subtle logo settle and smooth reveal of the title and deploy footer.
  */
 @Composable
 fun AppSplashScreen(
     onSplashFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val logoAlpha = remember { Animatable(0f) }
-    val logoScale = remember { Animatable(0.84f) }
+    val logoScale = remember { Animatable(0.95f) }
     val textAlpha = remember { Animatable(0f) }
-    val textOffsetY = remember { Animatable(14f) }
+    val textOffsetY = remember { Animatable(12f) }
 
     LaunchedEffect(Unit) {
-        launch {
-            logoAlpha.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing)
-            )
-        }
         launch {
             logoScale.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
-                    dampingRatio = 0.74f,
+                    dampingRatio = 0.72f,
                     stiffness = Spring.StiffnessLow
                 )
             )
         }
         launch {
-            delay(180L)
+            delay(80L)
             launch {
                 textAlpha.animateTo(
                     targetValue = 1f,
@@ -89,7 +79,7 @@ fun AppSplashScreen(
                 )
             }
         }
-        delay(1350L)
+        delay(1250L)
         onSplashFinished()
     }
 
@@ -97,52 +87,46 @@ fun AppSplashScreen(
         modifier = modifier
             .fillMaxSize()
             .background(SplashPureWhite)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 28.dp)
             .testTag("app_splash_screen")
     ) {
-        Column(
-            modifier = Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_launcher_etxt_foreground),
-                contentDescription = stringResource(R.string.cd_splash_logo),
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .size(188.dp)
-                    .graphicsLayer {
-                        alpha = logoAlpha.value
-                        scaleX = logoScale.value
-                        scaleY = logoScale.value
-                    }
-                    .testTag("splash_logo_image")
-            )
+        // Centered at exact full-window center to match Android native splash icon geometry (176.dp)
+        Image(
+            painter = painterResource(id = R.drawable.ic_launcher_etxt_foreground),
+            contentDescription = stringResource(R.string.cd_splash_logo),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(176.dp)
+                .graphicsLayer {
+                    scaleX = logoScale.value
+                    scaleY = logoScale.value
+                }
+                .testTag("splash_logo_image")
+        )
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = stringResource(R.string.app_header_title),
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 24.sp,
-                    letterSpacing = 2.2.sp
-                ),
-                color = SplashDeepTealText,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.graphicsLayer {
+        Text(
+            text = stringResource(R.string.app_header_title),
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 24.sp,
+                letterSpacing = 2.2.sp
+            ),
+            color = SplashDeepTealText,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(top = 214.dp)
+                .graphicsLayer {
                     alpha = textAlpha.value
                     translationY = textOffsetY.value
                 }
-            )
-        }
+        )
 
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 8.dp)
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 28.dp)
                 .graphicsLayer {
                     alpha = textAlpha.value
                     translationY = textOffsetY.value * 0.5f

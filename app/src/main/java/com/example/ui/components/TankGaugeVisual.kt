@@ -100,7 +100,7 @@ fun VerticalCylinderTankDiagram(
         }
         "$soundingStr $tableDelta = $highLevelDisplay cm"
     }
-    val tableVolDisplay = SoundingFormatters.formatIndonesianNumber(calc.baseVol)
+    val correctedVolDisplay = SoundingFormatters.formatIndonesianFixed(calc.correctedVol, 2)
     val stockKgDisplay = SoundingFormatters.formatIndonesianInteger(calc.stockKg)
     val tempDisplay = SoundingFormatters.formatCompact(calc.temp)
     val densityDisplay = SoundingFormatters.formatFixed(calc.density, 4)
@@ -108,7 +108,7 @@ fun VerticalCylinderTankDiagram(
     val accessibilitySummary = stringResource(
         R.string.cd_tank_diagram,
         calc.tankId,
-        tableVolDisplay,
+        correctedVolDisplay,
         stockKgDisplay,
         tempDisplay
     )
@@ -203,7 +203,7 @@ fun VerticalCylinderTankDiagram(
                             calc = calc,
                             highLevelDisplay = highLevelDisplay,
                             highLevelFormula = highLevelFormula,
-                            tableVolDisplay = tableVolDisplay,
+                            correctedVolDisplay = correctedVolDisplay,
                             stockKgEditInput = stockKgEditInput,
                             onStockKgChanged = onStockKgChanged,
                             onStockKgEditDone = onStockKgEditDone,
@@ -232,7 +232,7 @@ fun VerticalCylinderTankDiagram(
                             calc = calc,
                             highLevelDisplay = highLevelDisplay,
                             highLevelFormula = highLevelFormula,
-                            tableVolDisplay = tableVolDisplay,
+                            correctedVolDisplay = correctedVolDisplay,
                             stockKgEditInput = stockKgEditInput,
                             onStockKgChanged = onStockKgChanged,
                             onStockKgEditDone = onStockKgEditDone,
@@ -313,7 +313,7 @@ private fun TelemetryReadoutsColumn(
     calc: SoundingCalculation,
     highLevelDisplay: String,
     highLevelFormula: String,
-    tableVolDisplay: String,
+    correctedVolDisplay: String,
     stockKgEditInput: String?,
     onStockKgChanged: (String) -> Unit,
     onStockKgEditDone: () -> Unit,
@@ -334,14 +334,14 @@ private fun TelemetryReadoutsColumn(
             formulaDetail = highLevelFormula
         )
 
-        // 2. Volume Tabel (L)
-        DiagramMetricTile(
-            icon = Icons.Default.Opacity,
-            iconTint = extras.interactiveAccent,
-            label = stringResource(R.string.diagram_label_table_vol),
-            value = "$tableVolDisplay L",
-            subLabel = "${calc.baseHeight} cm",
-            valueTag = "diagram_table_vol_value"
+        // 2. Volume Terkoreksi Suhu (Total Volume × VCF) dalam Liter
+        CorrectedVolumeMetricTile(
+            volumeValue = "$correctedVolDisplay L",
+            referenceDetail = stringResource(
+                R.string.diagram_corrected_vol_sub_format,
+                highLevelDisplay,
+                SoundingFormatters.formatCompact(calc.tRef)
+            )
         )
 
         // 3. Editable Total Stock (kg) synced bi-directionally with Sounding Level
@@ -433,6 +433,71 @@ private fun HighLevelMetricTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("diagram_high_level_formula")
+            )
+        }
+    }
+}
+
+@Composable
+private fun CorrectedVolumeMetricTile(
+    volumeValue: String,
+    referenceDetail: String
+) {
+    val extras = SoundingThemeExtras.colors
+    val colorScheme = MaterialTheme.colorScheme
+    val valueStyle = if (volumeValue.length >= 14) {
+        MonoTypography.subMetric.copy(fontSize = 13.5.sp, lineHeight = 18.sp)
+    } else {
+        MonoTypography.subMetric
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = extras.innerContainer,
+        border = BorderStroke(1.dp, extras.cardBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Opacity,
+                    contentDescription = null,
+                    tint = extras.interactiveAccent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = stringResource(R.string.diagram_label_corrected_vol),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = volumeValue,
+                style = valueStyle,
+                color = colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("diagram_corrected_vol_value")
+            )
+            Text(
+                text = referenceDetail,
+                style = MonoTypography.badge.copy(fontSize = 10.5.sp),
+                color = colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("diagram_corrected_vol_ref")
             )
         }
     }

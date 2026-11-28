@@ -213,7 +213,7 @@ fun DraftDetailTableSection(
                             }
 
                             // Col 2: Jenis Oil
-                            val oilText = row.oilType.ifBlank { "-" }
+                            val oilText = com.example.data.CalibrationEngine.normalizeProductName(row.oilType).ifBlank { "-" }
                             Text(
                                 text = oilText,
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
