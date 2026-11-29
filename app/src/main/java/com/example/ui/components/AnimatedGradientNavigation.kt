@@ -47,7 +47,10 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import com.example.data.local.NavGradientSpeed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -140,20 +143,28 @@ private val AppNavTabs = listOf(
 )
 
 @Composable
-private fun rememberNavGradientShiftState(): State<Float> {
-    val infiniteTransition = rememberInfiniteTransition(label = "nav_gradient_transition")
-    return infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = GRADIENT_SHIFT_DURATION_MS,
-                easing = LinearEasing
+private fun rememberNavGradientShiftState(
+    enabled: Boolean,
+    speed: NavGradientSpeed
+): State<Float> {
+    if (!enabled || speed == NavGradientSpeed.STATIC || speed.durationMs <= 0) {
+        return remember { mutableFloatStateOf(0.25f) }
+    }
+    return key(speed) {
+        val infiniteTransition = rememberInfiniteTransition(label = "nav_gradient_transition_${speed.name}")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = speed.durationMs,
+                    easing = LinearEasing
+                ),
+                repeatMode = RepeatMode.Reverse
             ),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "nav_gradient_shift"
-    )
+            label = "nav_gradient_shift"
+        )
+    }
 }
 
 private fun buildActiveGradientStops(isDark: Boolean): List<Color> {
@@ -192,7 +203,12 @@ fun AnimatedGradientBottomNav(
     modifier: Modifier = Modifier
 ) {
     val extras = SoundingThemeExtras.colors
-    val gradientShiftState = rememberNavGradientShiftState()
+    val display = SoundingThemeExtras.display
+    val gradientEnabled = display.navGradientEnabled
+    val gradientShiftState = rememberNavGradientShiftState(
+        enabled = gradientEnabled,
+        speed = display.navGradientSpeed
+    )
     val gradientColors = remember(extras.isDark) { buildActiveGradientStops(extras.isDark) }
     val subtleDividerColors = remember(extras.isDark) {
         gradientColors.map { it.copy(alpha = if (extras.isDark) 0.55f else 0.42f) }
@@ -211,18 +227,24 @@ fun AnimatedGradientBottomNav(
                     .fillMaxWidth()
                     .height(1.5.dp)
                     .background(extras.cardBorder.copy(alpha = 0.55f))
-                    .drawBehind {
-                        val shift = gradientShiftState.value
-                        val span = size.width * 1.8f
-                        val offsetX = -size.width * 0.8f * shift
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                colors = subtleDividerColors,
-                                start = Offset(offsetX, 0f),
-                                end = Offset(offsetX + span, 0f)
-                            )
-                        )
-                    }
+                    .then(
+                        if (gradientEnabled) {
+                            Modifier.drawBehind {
+                                val shift = gradientShiftState.value
+                                val span = size.width * 1.8f
+                                val offsetX = -size.width * 0.8f * shift
+                                drawRect(
+                                    brush = Brush.linearGradient(
+                                        colors = subtleDividerColors,
+                                        start = Offset(offsetX, 0f),
+                                        end = Offset(offsetX + span, 0f)
+                                    )
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
             )
 
             Row(
@@ -239,6 +261,7 @@ fun AnimatedGradientBottomNav(
                         spec = spec,
                         isSelected = isSelected,
                         badgeCount = if (spec.tab == AppTab.HISTORY) logCount else 0,
+                        gradientEnabled = gradientEnabled,
                         gradientColors = gradientColors,
                         phaseProvider = { gradientShiftState.value },
                         onClick = { onSelectTab(spec.tab) },
@@ -264,7 +287,12 @@ fun AnimatedGradientNavRail(
     modifier: Modifier = Modifier
 ) {
     val extras = SoundingThemeExtras.colors
-    val gradientShiftState = rememberNavGradientShiftState()
+    val display = SoundingThemeExtras.display
+    val gradientEnabled = display.navGradientEnabled
+    val gradientShiftState = rememberNavGradientShiftState(
+        enabled = gradientEnabled,
+        speed = display.navGradientSpeed
+    )
     val gradientColors = remember(extras.isDark) { buildActiveGradientStops(extras.isDark) }
 
     Surface(
@@ -287,6 +315,7 @@ fun AnimatedGradientNavRail(
                     spec = spec,
                     isSelected = isSelected,
                     badgeCount = if (spec.tab == AppTab.HISTORY) logCount else 0,
+                    gradientEnabled = gradientEnabled,
                     gradientColors = gradientColors,
                     phaseProvider = { gradientShiftState.value },
                     onClick = { onSelectTab(spec.tab) },
@@ -304,6 +333,7 @@ private fun AnimatedGradientNavItem(
     spec: NavTabSpec,
     isSelected: Boolean,
     badgeCount: Int,
+    gradientEnabled: Boolean,
     gradientColors: List<Color>,
     phaseProvider: () -> Float,
     onClick: () -> Unit,
@@ -342,30 +372,42 @@ private fun AnimatedGradientNavItem(
             .then(
                 if (isSelected) {
                     Modifier.drawBehind {
-                        val shift = phaseProvider()
-                        val w = size.width
-                        val h = size.height
-                        val span = w * 2.2f
-                        val offsetX = -w * 1.2f * shift
                         val cornerPx = 16.dp.toPx()
+                        if (gradientEnabled) {
+                            val shift = phaseProvider()
+                            val w = size.width
+                            val h = size.height
+                            val span = w * 2.2f
+                            val offsetX = -w * 1.2f * shift
 
-                        drawRoundRect(
-                            brush = Brush.linearGradient(
-                                colors = haloColors,
-                                start = Offset(offsetX, 0f),
-                                end = Offset(offsetX + span, h)
-                            ),
-                            cornerRadius = CornerRadius(cornerPx, cornerPx)
-                        )
-                        drawRoundRect(
-                            brush = Brush.linearGradient(
-                                colors = borderColors,
-                                start = Offset(offsetX, 0f),
-                                end = Offset(offsetX + span, h)
-                            ),
-                            cornerRadius = CornerRadius(cornerPx, cornerPx),
-                            style = Stroke(width = 1.dp.toPx())
-                        )
+                            drawRoundRect(
+                                brush = Brush.linearGradient(
+                                    colors = haloColors,
+                                    start = Offset(offsetX, 0f),
+                                    end = Offset(offsetX + span, h)
+                                ),
+                                cornerRadius = CornerRadius(cornerPx, cornerPx)
+                            )
+                            drawRoundRect(
+                                brush = Brush.linearGradient(
+                                    colors = borderColors,
+                                    start = Offset(offsetX, 0f),
+                                    end = Offset(offsetX + span, h)
+                                ),
+                                cornerRadius = CornerRadius(cornerPx, cornerPx),
+                                style = Stroke(width = 1.dp.toPx())
+                            )
+                        } else {
+                            drawRoundRect(
+                                color = extras.navIndicator,
+                                cornerRadius = CornerRadius(cornerPx, cornerPx)
+                            )
+                            drawRoundRect(
+                                color = extras.sagePrimary.copy(alpha = 0.35f),
+                                cornerRadius = CornerRadius(cornerPx, cornerPx),
+                                style = Stroke(width = 1.dp.toPx())
+                            )
+                        }
                     }
                 } else {
                     Modifier
@@ -395,20 +437,27 @@ private fun AnimatedGradientNavItem(
                 .then(
                     if (isSelected) {
                         Modifier.drawBehind {
-                            val shift = phaseProvider()
-                            val w = size.width
-                            val h = size.height
-                            val span = w * 2.2f
-                            val offsetX = -w * 1.2f * shift
-                            val radiusPx = h / 2f
-                            drawRoundRect(
-                                brush = Brush.linearGradient(
-                                    colors = gradientColors,
-                                    start = Offset(offsetX, 0f),
-                                    end = Offset(offsetX + span, h * 0.7f)
-                                ),
-                                cornerRadius = CornerRadius(radiusPx, radiusPx)
-                            )
+                            val radiusPx = size.height / 2f
+                            if (gradientEnabled) {
+                                val shift = phaseProvider()
+                                val w = size.width
+                                val h = size.height
+                                val span = w * 2.2f
+                                val offsetX = -w * 1.2f * shift
+                                drawRoundRect(
+                                    brush = Brush.linearGradient(
+                                        colors = gradientColors,
+                                        start = Offset(offsetX, 0f),
+                                        end = Offset(offsetX + span, h * 0.7f)
+                                    ),
+                                    cornerRadius = CornerRadius(radiusPx, radiusPx)
+                                )
+                            } else {
+                                drawRoundRect(
+                                    color = extras.sagePrimary,
+                                    cornerRadius = CornerRadius(radiusPx, radiusPx)
+                                )
+                            }
                         }
                     } else {
                         Modifier
@@ -416,7 +465,11 @@ private fun AnimatedGradientNavItem(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            val iconTint = if (isSelected) OnEmeraldDarkInk else inactiveColor
+            val iconTint = when {
+                !isSelected -> inactiveColor
+                gradientEnabled -> OnEmeraldDarkInk
+                else -> extras.onSagePrimary
+            }
             val iconVector = if (isSelected) spec.selectedIcon else spec.unselectedIcon
 
             if (badgeCount > 0) {

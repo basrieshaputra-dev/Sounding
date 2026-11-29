@@ -14,6 +14,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.example.data.firebase.AppCheckInitializer
+import com.example.data.firebase.FirebaseSafeProvider
 import com.example.util.PhotoShiftReportJpgGenerator
 import kotlinx.coroutines.CancellationException
 import java.io.File
@@ -50,7 +51,8 @@ class PhotoReportOcrWorker(
             return Result.failure()
         }
 
-        // Ensure Firebase & App Check are ready even if WorkManager woke up a fresh process
+        // Ensure FirebaseApp (via FirebaseSafeProvider) & App Check are aligned in fresh background processes
+        FirebaseSafeProvider.ensureInitialized(applicationContext)
         AppCheckInitializer.configureAppCheck(applicationContext, null)
 
         val processingRecord = PhotoReportStore.upsertRecord(
@@ -148,6 +150,17 @@ class PhotoReportOcrWorker(
             }
         } catch (err: Exception) {
             Log.e(TAG, "Failed processing photo report $jobId", err)
+            if (AppCheckInitializer.isAppCheckError(err)) {
+                PhotoReportStore.upsertRecord(
+                    applicationContext,
+                    processingRecord.copy(
+                        isVerified = false,
+                        status = PhotoReportJobStatus.FAILED.name,
+                        errorMessage = AppCheckInitializer.buildAppCheckRecoveryMessage(applicationContext)
+                    )
+                )
+                return Result.failure()
+            }
             val isNetworkLike = err.message?.contains("network", ignoreCase = true) == true ||
                 err.message?.contains("Unable to resolve host", ignoreCase = true) == true ||
                 err.message?.contains("timeout", ignoreCase = true) == true
@@ -155,6 +168,7 @@ class PhotoReportOcrWorker(
                 PhotoReportStore.upsertRecord(
                     applicationContext,
                     processingRecord.copy(
+                        isVerified = false,
                         status = PhotoReportJobStatus.QUEUED_OFFLINE.name,
                         errorMessage = ""
                     )
@@ -164,8 +178,9 @@ class PhotoReportOcrWorker(
                 PhotoReportStore.upsertRecord(
                     applicationContext,
                     processingRecord.copy(
+                        isVerified = false,
                         status = PhotoReportJobStatus.FAILED.name,
-                        errorMessage = err.localizedMessage?.take(160)
+                        errorMessage = err.localizedMessage?.take(220)
                             ?: "Gagal membaca foto laporan. Ketuk Proses Ulang."
                     )
                 )

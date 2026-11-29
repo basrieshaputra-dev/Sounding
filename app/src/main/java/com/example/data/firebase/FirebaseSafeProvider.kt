@@ -33,6 +33,10 @@ object FirebaseSafeProvider {
         return getOrInitializeApp(context) != null
     }
 
+    fun getApp(context: Context): FirebaseApp? {
+        return getOrInitializeApp(context)
+    }
+
     private fun getOrInitializeApp(context: Context): FirebaseApp? {
         val appContext = context.applicationContext
         cachedApp?.let { existingCached ->

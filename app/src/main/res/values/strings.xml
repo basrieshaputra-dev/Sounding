@@ -470,6 +470,10 @@
     <string name="blending_picker_title">Pilih Melting Point Shortening</string>
     <string name="blending_picker_subtitle">21 data acuan Rasio Blending Shortening</string>
     <string name="blending_picker_search_hint">Cari melting point (misal: 42 - 45 atau 48)…</string>
+    <string name="blending_picker_group_shortening">Shortening</string>
+    <string name="blending_picker_group_mp_unit">Melting Point (°C)</string>
+    <string name="blending_picker_count_format">%1$d pilihan</string>
+    <string name="blending_picker_empty_search">Tidak ada melting point yang cocok dengan pencarian.</string>
     <string name="msg_blending_copied">Hasil Blending disalin ke clipboard (siap paste ke WA)</string>
 
     <!-- Automatic App Update (GitHub Releases) -->
@@ -598,4 +602,78 @@
     <string name="cd_camera_shutter">Potret halaman %1$d laporan</string>
     <string name="cd_camera_switch_lens">Ganti kamera depan atau belakang</string>
     <string name="cd_camera_toggle_flash">Aktifkan atau matikan lampu kilat kamera</string>
+    <string name="photo_report_error_app_check_guidance">Token App Check gagal atau ditolak. Daftarkan debug token (untuk build debug) atau SHA-1 / SHA-256 fingerprint APK (untuk build release) di Firebase App Check Console, lalu ketuk Proses Ulang.</string>
+    <string name="photo_report_error_app_check_tip">Panduan App Check: Pastikan debug token atau SHA fingerprint APK sudah terdaftar di Firebase Console → App Check. Status laporan tetap tersimpan sebagai DRAF dan foto Anda aman.</string>
+    <string name="photo_report_error_firebase_unavailable">Layanan Firebase belum aktif pada perangkat ini. Pastikan konfigurasi Firebase tersedia lalu ketuk Proses Ulang.</string>
+
+    <!-- Display Settings (Pengaturan Tampilan) -->
+    <string name="cd_open_display_settings">Buka Pengaturan Tampilan</string>
+    <string name="cd_display_settings_back">Kembali dari Pengaturan Tampilan</string>
+    <string name="display_settings_title">Pengaturan Tampilan</string>
+    <string name="display_settings_subtitle">Tema, ukuran teks, tata letak &amp; ekspor JPG</string>
+
+    <string name="display_preview_title">Pratinjau Tampilan</string>
+    <string name="display_preview_live_badge">Langsung</string>
+    <string name="display_preview_tank_sample">T.101 • RHKS</string>
+    <string name="display_preview_tank_visual_on">Visual Tangki: Aktif</string>
+    <string name="display_preview_tank_visual_off">Visual Tangki: Tersembunyi</string>
+    <string name="display_preview_nav_label">Gaya Menu Navigasi</string>
+
+    <string name="display_section_theme_title">A. Tema &amp; Warna</string>
+    <string name="display_theme_mode_label">Mode Tema</string>
+    <string name="display_theme_mode_desc">Tersinkron langsung dengan tombol tema cepat di header</string>
+    <string name="display_theme_system">Sistem</string>
+    <string name="display_theme_light">Terang</string>
+    <string name="display_theme_dark">Gelap</string>
+
+    <string name="display_accent_label">Skema Warna Aksen</string>
+    <string name="display_accent_emerald_title">Emerald Luxury</string>
+    <string name="display_accent_emerald_desc">Palet bawaan E - TXT (#123C35 / #167A60 / #D6B978)</string>
+    <string name="display_accent_high_contrast_title">Kontras Tinggi Lapangan</string>
+    <string name="display_accent_high_contrast_desc">Teks dan garis lebih tegas untuk keterbacaan di luar ruangan</string>
+    <string name="display_accent_dim_night_title">Mode Malam Redup</string>
+    <string name="display_accent_dim_night_desc">Nuansa gelap lebih lembut dan nyaman untuk shift malam</string>
+
+    <string name="display_nav_gradient_title">Animasi Gradasi Menu</string>
+    <string name="display_nav_gradient_desc">Gradasi bergerak pada bilah navigasi bawah &amp; samping</string>
+    <string name="display_nav_speed_label">Kecepatan Gradasi</string>
+    <string name="display_nav_speed_slow">Pelan</string>
+    <string name="display_nav_speed_normal">Normal</string>
+    <string name="display_nav_speed_static">Statis</string>
+
+    <string name="display_section_text_title">B. Ukuran Teks &amp; Angka</string>
+    <string name="display_text_scale_label">Skala Ukuran Teks</string>
+    <string name="display_text_scale_desc">Menyesuaikan proporsi huruf aplikasi tanpa merusak tata letak tombol</string>
+    <string name="display_text_scale_small">Kecil 90%</string>
+    <string name="display_text_scale_normal">Normal 100%</string>
+    <string name="display_text_scale_large">Besar 115%</string>
+    <string name="display_text_scale_xlarge">Ekstra 130%</string>
+    <string name="display_bold_numbers_title">Tebalkan Angka Utama</string>
+    <string name="display_bold_numbers_desc">Tampilkan angka Volume, Total Stock, Tonase, dan High Level lebih tebal &amp; kontras</string>
+
+    <string name="display_section_layout_title">C. Tata Letak Layar Operasional</string>
+    <string name="display_density_label">Kepadatan Tampilan</string>
+    <string name="display_density_comfortable">Nyaman</string>
+    <string name="display_density_comfortable_desc">Padding standar &amp; lega</string>
+    <string name="display_density_compact">Ringkas</string>
+    <string name="display_density_compact_desc">Lebih padat, muat banyak info</string>
+    <string name="display_show_tank_title">Tampilkan Visual Tangki</string>
+    <string name="display_show_tank_desc">Ilustrasi tangki silinder pada layar Sounding</string>
+    <string name="display_show_temp_chips_title">Tampilkan Pintasan Suhu Cepat</string>
+    <string name="display_show_temp_chips_desc">Chip suhu cepat 45°, 50°, 55°, 60° pada form Sounding</string>
+
+    <string name="display_section_jpg_title">D. Tampilan Ekspor Laporan JPG</string>
+    <string name="display_jpg_font_label">Ukuran Huruf Laporan JPG</string>
+    <string name="display_jpg_font_desc">Ukuran huruf dasar pada kanvas ekspor 1080 px</string>
+    <string name="display_jpg_font_standard">Standar (28px)</string>
+    <string name="display_jpg_font_large">Besar (32px)</string>
+    <string name="display_jpg_logo_title">Logo &amp; Identitas Header/Footer JPG</string>
+    <string name="display_jpg_logo_desc">Tampilkan logo perusahaan dan identitas pada dokumen ekspor JPG</string>
+
+    <string name="display_reset_button">Reset ke Pengaturan Awal</string>
+    <string name="display_reset_dialog_title">Reset Pengaturan Tampilan?</string>
+    <string name="display_reset_dialog_message">Semua pengaturan tema, skema warna, ukuran teks, tata letak, dan ekspor JPG akan dikembalikan ke nilai bawaan E - TXT.</string>
+    <string name="display_reset_dialog_confirm">Ya, Reset</string>
+    <string name="display_reset_dialog_cancel">Batal</string>
+    <string name="display_reset_done_msg">Pengaturan tampilan dikembalikan ke bawaan E - TXT.</string>
 </resources>

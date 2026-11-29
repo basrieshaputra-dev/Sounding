@@ -126,8 +126,8 @@ fun VerticalCylinderTankDiagram(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(SoundingThemeExtras.display.layoutDensity.cardPaddingDp.dp),
+            verticalArrangement = Arrangement.spacedBy(SoundingThemeExtras.display.layoutDensity.itemSpacingDp.dp)
         ) {
             // Diagram Card Header
             Row(
@@ -384,7 +384,14 @@ private fun HighLevelMetricTile(
     formulaDetail: String
 ) {
     val extras = SoundingThemeExtras.colors
+    val display = SoundingThemeExtras.display
     val colorScheme = MaterialTheme.colorScheme
+    val highLevelStyle = MonoTypography.scaledStyle(
+        base = MonoTypography.subMetric,
+        scale = display.textScale.scaleFactor,
+        emphasizeBold = display.boldPrimaryNumbers,
+        maxScale = 1.18f
+    )
 
     Surface(
         modifier = Modifier
@@ -392,7 +399,10 @@ private fun HighLevelMetricTile(
             .heightIn(min = 72.dp),
         shape = MaterialTheme.shapes.medium,
         color = extras.innerContainer,
-        border = BorderStroke(1.dp, extras.cardBorder)
+        border = BorderStroke(
+            width = if (display.boldPrimaryNumbers) 1.4.dp else 1.dp,
+            color = if (display.boldPrimaryNumbers) extras.emeraldAccent.copy(alpha = 0.6f) else extras.cardBorder
+        )
     ) {
         Column(
             modifier = Modifier
@@ -420,7 +430,7 @@ private fun HighLevelMetricTile(
             }
             Text(
                 text = highLevelValue,
-                style = MonoTypography.subMetric,
+                style = highLevelStyle,
                 color = colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -444,12 +454,19 @@ private fun CorrectedVolumeMetricTile(
     referenceDetail: String
 ) {
     val extras = SoundingThemeExtras.colors
+    val display = SoundingThemeExtras.display
     val colorScheme = MaterialTheme.colorScheme
-    val valueStyle = if (volumeValue.length >= 14) {
+    val baseVolumeStyle = if (volumeValue.length >= 14) {
         MonoTypography.subMetric.copy(fontSize = 13.5.sp, lineHeight = 18.sp)
     } else {
         MonoTypography.subMetric
     }
+    val valueStyle = MonoTypography.scaledStyle(
+        base = baseVolumeStyle,
+        scale = display.textScale.scaleFactor,
+        emphasizeBold = display.boldPrimaryNumbers,
+        maxScale = 1.18f
+    )
 
     Surface(
         modifier = Modifier
@@ -457,7 +474,10 @@ private fun CorrectedVolumeMetricTile(
             .heightIn(min = 68.dp),
         shape = MaterialTheme.shapes.medium,
         color = extras.innerContainer,
-        border = BorderStroke(1.dp, extras.cardBorder)
+        border = BorderStroke(
+            width = if (display.boldPrimaryNumbers) 1.4.dp else 1.dp,
+            color = if (display.boldPrimaryNumbers) extras.interactiveAccent.copy(alpha = 0.6f) else extras.cardBorder
+        )
     ) {
         Column(
             modifier = Modifier
@@ -599,7 +619,12 @@ private fun EditableTotalStockTile(
                         }
                         .semantics { contentDescription = editCd }
                         .testTag("diagram_total_stock_input"),
-                    textStyle = MonoTypography.subMetric.copy(
+                    textStyle = MonoTypography.scaledStyle(
+                        base = MonoTypography.subMetric,
+                        scale = SoundingThemeExtras.display.textScale.scaleFactor,
+                        emphasizeBold = SoundingThemeExtras.display.boldPrimaryNumbers,
+                        maxScale = 1.18f
+                    ).copy(
                         color = if (isOverfill) extras.warningText else extras.amberTextReadable
                     ),
                     singleLine = true,

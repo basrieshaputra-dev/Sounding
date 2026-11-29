@@ -168,7 +168,7 @@ private fun PhotoReportDraftRowCard(
             else stringResource(R.string.quick_check_status_ready_clean)
         }
         PhotoReportJobStatus.VERIFIED -> stringResource(R.string.quick_check_status_verified)
-        PhotoReportJobStatus.FAILED -> stringResource(R.string.quick_check_status_failed)
+        PhotoReportJobStatus.FAILED -> "DRAF • ${stringResource(R.string.quick_check_status_failed)}"
     }
 
     val badgeBg = when (status) {
@@ -266,6 +266,21 @@ private fun PhotoReportDraftRowCard(
                         imageVector = Icons.Filled.DeleteOutline,
                         contentDescription = stringResource(R.string.cd_photo_report_delete),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (status == PhotoReportJobStatus.FAILED && record.errorMessage.isNotBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer
+                ) {
+                    Text(
+                        text = record.errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                     )
                 }
             }

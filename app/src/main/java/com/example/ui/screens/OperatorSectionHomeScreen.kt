@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -81,6 +82,7 @@ fun OperatorSectionHomeScreen(
     isOnlineRealtime: Boolean,
     photoReports: List<PhotoShiftReportRecord> = emptyList(),
     onToggleTheme: () -> Unit,
+    onOpenDisplaySettings: () -> Unit = {},
     onOpenPhotoReportCamera: () -> Unit = {},
     onOpenLatestReadyPhotoReport: (PhotoShiftReportRecord) -> Unit = {},
     onSelectAvailableSection: (OperatorSection) -> Unit
@@ -89,6 +91,7 @@ fun OperatorSectionHomeScreen(
     val scope = rememberCoroutineScope()
     val underDevMessage = stringResource(R.string.msg_section_under_development)
     val extras = SoundingThemeExtras.colors
+    val density = SoundingThemeExtras.display.layoutDensity
     val readyPhotoReports = remember(photoReports) {
         photoReports.filter {
             it.jobStatus == PhotoReportJobStatus.READY_DRAFT || it.jobStatus == PhotoReportJobStatus.VERIFIED
@@ -112,7 +115,8 @@ fun OperatorSectionHomeScreen(
                 activeAccountName = activeAccountName,
                 isDarkTheme = isDarkTheme,
                 isOnlineRealtime = isOnlineRealtime,
-                onToggleTheme = onToggleTheme
+                onToggleTheme = onToggleTheme,
+                onOpenDisplaySettings = onOpenDisplaySettings
             )
         }
     ) { innerPadding ->
@@ -128,9 +132,12 @@ fun OperatorSectionHomeScreen(
                     .fillMaxSize()
                     .widthIn(max = 600.dp)
                     .testTag("operator_section_grid"),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(
+                    horizontal = density.screenHorizontalPaddingDp.dp,
+                    vertical = (density.screenVerticalPaddingDp + 4).dp
+                ),
+                horizontalArrangement = Arrangement.spacedBy(density.itemSpacingDp.dp),
+                verticalArrangement = Arrangement.spacedBy(density.itemSpacingDp.dp)
             ) {
                 item(span = { GridItemSpan(2) }) {
                     Column(
@@ -301,7 +308,8 @@ private fun OperatorHomeHeader(
     activeAccountName: String,
     isDarkTheme: Boolean,
     isOnlineRealtime: Boolean,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    onOpenDisplaySettings: () -> Unit
 ) {
     val extras = SoundingThemeExtras.colors
     val headerBrush = Brush.horizontalGradient(
@@ -314,6 +322,7 @@ private fun OperatorHomeHeader(
     val toggleCd = stringResource(
         if (isDarkTheme) R.string.cd_switch_to_light else R.string.cd_switch_to_dark
     )
+    val settingsCd = stringResource(R.string.cd_open_display_settings)
     val logoCd = stringResource(R.string.cd_company_logo)
 
     Surface(
@@ -474,33 +483,68 @@ private fun OperatorHomeHeader(
                     }
                 }
 
-                val pillShape = RoundedCornerShape(12.dp)
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(pillShape)
-                        .clickable(
-                            role = Role.Switch,
-                            onClick = onToggleTheme
-                        )
-                        .semantics { contentDescription = toggleCd }
-                        .testTag("section_home_theme_toggle"),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Surface(
-                        shape = pillShape,
-                        color = Color.White.copy(alpha = 0.16f)
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(17.dp)
+                    val pillShape = RoundedCornerShape(12.dp)
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(pillShape)
+                            .clickable(
+                                role = Role.Switch,
+                                onClick = onToggleTheme
                             )
+                            .semantics { contentDescription = toggleCd }
+                            .testTag("section_home_theme_toggle"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = pillShape,
+                            color = Color.White.copy(alpha = 0.16f)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(pillShape)
+                            .clickable(
+                                role = Role.Button,
+                                onClick = onOpenDisplaySettings
+                            )
+                            .semantics { contentDescription = settingsCd }
+                            .testTag("section_home_settings_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = pillShape,
+                            color = Color.White.copy(alpha = 0.16f)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
                         }
                     }
                 }

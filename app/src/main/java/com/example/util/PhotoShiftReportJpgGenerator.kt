@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
+import com.example.data.local.DisplayPreferences
 import com.example.data.model.OperatorSection
 import com.example.data.photoreport.PhotoActivityRow
 import com.example.data.photoreport.PhotoShiftReportRecord
@@ -70,6 +71,11 @@ object PhotoShiftReportJpgGenerator {
         record: PhotoShiftReportRecord,
         showDraftWatermark: Boolean = !record.isVerified
     ): Bitmap {
+        val displayPrefs = DisplayPreferences.current(context)
+        val bodyPx = displayPrefs.jpgFontSize.bodyPx
+        val fontBoost = bodyPx - 28f
+        val showLogoAndIdentity = displayPrefs.showJpgLogoAndIdentity
+
         val sansRegular = ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) ?: Typeface.SANS_SERIF
         val sansBold = Typeface.create(sansRegular, Typeface.BOLD)
         val monoRegular = ResourcesCompat.getFont(context, R.font.jetbrains_mono) ?: Typeface.MONOSPACE
@@ -79,57 +85,57 @@ object PhotoShiftReportJpgGenerator {
         val margin = 44f
         val contentW = width - margin * 2f
 
-        // Paints (>= 28px readable sans-serif & monospace on 1080px canvas)
+        // Paints (>= 28px or 32px readable sans-serif & monospace on 1080px canvas)
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BRAND_NAVY
             typeface = sansBold
-            textSize = 40f
+            textSize = 40f + fontBoost
         }
         val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BRAND_ACCENT
             typeface = sansBold
-            textSize = 28f
+            textSize = bodyPx
         }
         val metaLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK_SECONDARY
             typeface = sansBold
-            textSize = 28f
+            textSize = bodyPx
         }
         val metaValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK_PRIMARY
             typeface = sansBold
-            textSize = 29f
+            textSize = bodyPx + 1f
         }
         val sectionHeadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             typeface = sansBold
-            textSize = 30f
+            textSize = bodyPx + 2f
         }
         val colHeadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK_PRIMARY
             typeface = sansBold
-            textSize = 28f
+            textSize = bodyPx
         }
         val bodySansPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK_PRIMARY
             typeface = sansRegular
-            textSize = 28f
+            textSize = bodyPx
         }
         val bodyMonoBoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK_PRIMARY
             typeface = monoBold
-            textSize = 28f
+            textSize = bodyPx
         }
         val bodyMonoRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK_PRIMARY
             typeface = monoBold
-            textSize = 28f
+            textSize = bodyPx
             textAlign = Paint.Align.RIGHT
         }
         val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK_SECONDARY
             typeface = sansBold
-            textSize = 28f
+            textSize = bodyPx
             textAlign = Paint.Align.CENTER
         }
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -152,7 +158,7 @@ object PhotoShiftReportJpgGenerator {
         val actColQtyW = 210f
         val actColDescW = contentW - actColTimeW - actColQtyW
 
-        val lineHeight = 36f
+        val lineHeight = bodyPx + 10f
         val cellPadV = 18f
         val cellPadH = 16f
 
@@ -206,11 +212,11 @@ object PhotoShiftReportJpgGenerator {
         }
 
         val topBarH = 16f
-        val headerBlockH = 148f
-        val metaBlockH = 168f
-        val sectionBannerH = 60f
-        val tableHeaderH = 56f
-        val emptyRowH = 68f
+        val headerBlockH = if (showLogoAndIdentity) 148f + fontBoost * 2f else 112f + fontBoost * 2f
+        val metaBlockH = 168f + fontBoost * 3f
+        val sectionBannerH = 60f + fontBoost
+        val tableHeaderH = 56f + fontBoost
+        val emptyRowH = 68f + fontBoost
         val sectionGap = 28f
 
         val awalTableH = sectionBannerH + tableHeaderH +
@@ -223,7 +229,7 @@ object PhotoShiftReportJpgGenerator {
             val linesTotal = measuredNotes.sumOf { max(it.size, 1) }
             sectionBannerH + linesTotal * lineHeight + cellPadV * 2 + sectionGap
         }
-        val footerBlockH = 88f
+        val footerBlockH = if (showLogoAndIdentity) 88f + fontBoost else 24f
 
         val totalHeight = (
             topBarH + 28f + headerBlockH + 20f + metaBlockH + sectionGap +
@@ -243,46 +249,62 @@ object PhotoShiftReportJpgGenerator {
 
         var y = topBarH + 28f
 
-        // Header with E - TXT logo on right
-        val logoSize = 112f
-        val logoRect = RectF(width - margin - logoSize, y + 6f, width - margin, y + 6f + logoSize)
-        canvas.drawRoundRect(logoRect, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
-        canvas.drawRoundRect(logoRect, 18f, 18f, borderPaint)
-        BitmapFactory.decodeResource(context.resources, R.drawable.ic_company_logo)?.let { logoBmp ->
-            val pad = 10f
-            canvas.drawBitmap(
-                logoBmp,
-                null,
-                RectF(logoRect.left + pad, logoRect.top + pad, logoRect.right - pad, logoRect.bottom - pad),
-                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            )
-            logoBmp.recycle()
+        // Header with optional company logo on right
+        val logoSize = if (showLogoAndIdentity) 112f else 0f
+        if (showLogoAndIdentity) {
+            val logoRect = RectF(width - margin - logoSize, y + 6f, width - margin, y + 6f + logoSize)
+            canvas.drawRoundRect(logoRect, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+            canvas.drawRoundRect(logoRect, 18f, 18f, borderPaint)
+            BitmapFactory.decodeResource(context.resources, R.drawable.ic_company_logo)?.let { logoBmp ->
+                val pad = 10f
+                canvas.drawBitmap(
+                    logoBmp,
+                    null,
+                    RectF(logoRect.left + pad, logoRect.top + pad, logoRect.right - pad, logoRect.bottom - pad),
+                    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                )
+                logoBmp.recycle()
+            }
         }
 
         val sectionTitle = OperatorSection.fromId(record.sectionId).label
-        canvas.drawText("Laporan Serah Terima Shift", margin, y + 48f, titlePaint)
-        canvas.drawText("E - TXT  •  Bagian $sectionTitle", margin, y + 92f, subtitlePaint)
+        val headerTextMaxW = contentW - (if (showLogoAndIdentity) logoSize + 24f else 0f)
+        canvas.drawText(
+            truncateSingleLine("Laporan Serah Terima Shift", titlePaint, headerTextMaxW),
+            margin,
+            y + 48f,
+            titlePaint
+        )
+        if (showLogoAndIdentity) {
+            canvas.drawText(
+                truncateSingleLine("E - TXT  •  Bagian $sectionTitle", subtitlePaint, headerTextMaxW),
+                margin,
+                y + 92f + fontBoost,
+                subtitlePaint
+            )
+        }
         val baseStatusTag = if (showDraftWatermark) "STATUS: DRAF (BELUM DIVERIFIKASI)" else "STATUS: TERVERIFIKASI"
         val statusTag = if (record.isPlaceholderSample) {
             "$baseStatusTag • CONTOH (OCR GEMINI BUTUH FIREBASE)"
         } else {
             baseStatusTag
         }
+        val statusY = if (showLogoAndIdentity) y + 132f + fontBoost * 2f else y + 92f + fontBoost
         canvas.drawText(
             truncateSingleLine(
                 statusTag,
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     typeface = sansBold
-                    textSize = 26f
+                    textSize = 26f + fontBoost * 0.5f
                 },
-                contentW - logoSize - 24f
+                headerTextMaxW
             ),
             margin,
-            y + 132f,
+            statusY,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = if (showDraftWatermark) 0xFFB91C1C.toInt() else COLOR_BRAND_ACCENT
                 typeface = sansBold
-                textSize = 26f
+                textSize = 26f + fontBoost * 0.5f
             }
         )
         y += headerBlockH + 20f
@@ -463,9 +485,11 @@ object PhotoShiftReportJpgGenerator {
             y += notesBlockH
         }
 
-        // Footer
-        canvas.drawLine(margin, y + 8f, width - margin, y + 8f, dividerPaint)
-        canvas.drawText(FOOTER_CREDIT_TEXT, width / 2f, y + 54f, footerPaint)
+        // Footer (controlled by showJpgLogoAndIdentity preference)
+        if (showLogoAndIdentity) {
+            canvas.drawLine(margin, y + 8f, width - margin, y + 8f, dividerPaint)
+            canvas.drawText(FOOTER_CREDIT_TEXT, width / 2f, y + 54f + fontBoost * 0.5f, footerPaint)
+        }
 
         // Diagonal semi-transparent watermark until operator taps "Semua Benar"
         if (showDraftWatermark) {

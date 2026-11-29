@@ -246,6 +246,7 @@ private val DarkExtendedColors = SoundingExtendedColors(
 )
 
 val LocalSoundingExtendedColors = staticCompositionLocalOf { LightExtendedColors }
+val LocalDisplaySettings = staticCompositionLocalOf { com.example.data.local.DisplaySettingsState() }
 
 private val LightColorScheme = lightColorScheme(
     primary = ForestGreen,
@@ -301,6 +302,161 @@ private val DarkColorScheme = darkColorScheme(
     onErrorContainer = RedOnErrorContainerDark
 )
 
+// High-Contrast Field (Outdoor Sun Visibility) — sharper text & stronger borders
+private val HighContrastLightColorScheme = LightColorScheme.copy(
+    primary = Color(0xFF0B5D47),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD5EFE4),
+    onPrimaryContainer = Color(0xFF041C17),
+    secondary = Color(0xFF0F7A5E),
+    background = Color(0xFFF6F9F7),
+    onBackground = Color(0xFF061B17),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF061B17),
+    surfaceVariant = Color(0xFFE5EFE9),
+    onSurfaceVariant = Color(0xFF283F38),
+    outline = Color(0xFF5D7A70),
+    outlineVariant = Color(0xFF8AA49A)
+)
+
+private val HighContrastDarkColorScheme = DarkColorScheme.copy(
+    primary = Color(0xFF66FFD2),
+    onPrimary = Color(0xFF02110E),
+    primaryContainer = Color(0xFF154E3E),
+    onPrimaryContainer = Color(0xFF9BFFDF),
+    secondary = Color(0xFF33E2B2),
+    tertiary = Color(0xFFFFDE8A),
+    background = Color(0xFF040A09),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF10201C),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF1A332C),
+    onSurfaceVariant = Color(0xFFE7D39C),
+    outline = Color(0xFF568A7B),
+    outlineVariant = Color(0xFF3B665A)
+)
+
+private val HighContrastLightExtendedColors = LightExtendedColors.copy(
+    headerGradientStart = Color(0xFF0A2B25),
+    headerGradientMid = Color(0xFF0F3E35),
+    headerGradientEnd = Color(0xFF155749),
+    sagePrimary = Color(0xFF0B5D47),
+    onSagePrimary = Color.White,
+    sageContainer = Color(0xFFD5EFE4),
+    onSageContainer = Color(0xFF041C17),
+    interactiveAccent = Color(0xFF0B5D47),
+    innerContainer = Color(0xFFE7F0EB),
+    resultSurface = Color(0xFFE1EFE8),
+    resultBorder = Color(0xFF6B8B7F),
+    metricCardBorder = Color(0xFF7D9C90),
+    metricValueInk = Color(0xFF041C17),
+    cardBorder = Color(0xFF7D9C90),
+    glassBorder = Color(0xFF7D9C90),
+    amberTextReadable = Color(0xFF5A400D)
+)
+
+private val HighContrastDarkExtendedColors = DarkExtendedColors.copy(
+    headerGradientStart = Color(0xFF08241F),
+    headerGradientMid = Color(0xFF0E372F),
+    headerGradientEnd = Color(0xFF154F42),
+    sagePrimary = Color(0xFF66FFD2),
+    onSagePrimary = Color(0xFF02110E),
+    sageContainer = Color(0xFF154E3E),
+    onSageContainer = Color(0xFF9BFFDF),
+    interactiveAccent = Color(0xFF66FFD2),
+    innerContainer = Color(0xFF1A332C),
+    resultSurface = Color(0xFF17352D),
+    resultBorder = Color(0xFF5E9686),
+    metricCardSurface = Color(0xFF10201C),
+    metricCardBorder = Color(0xFF568A7B),
+    metricValueInk = Color(0xFF78FFDA),
+    cardBorder = Color(0xFF4C7C6E),
+    glassBorder = Color(0xFF4C7C6E),
+    amberTextReadable = Color(0xFFFFE08A)
+)
+
+// Dim Night Shift (Low-Glare Soft Palette) — gentle tones to prevent eye strain on night shift
+private val DimNightLightColorScheme = LightColorScheme.copy(
+    primary = Color(0xFF28725E),
+    onPrimary = Color(0xFFF4F8F6),
+    primaryContainer = Color(0xFFDCEBE4),
+    onPrimaryContainer = Color(0xFF1D3E37),
+    secondary = Color(0xFF358A72),
+    tertiary = Color(0xFFC2A96F),
+    background = Color(0xFFE7EEEA),
+    onBackground = Color(0xFF203D37),
+    surface = Color(0xFFF3F7F4),
+    onSurface = Color(0xFF203D37),
+    surfaceVariant = Color(0xFFE2EBE6),
+    onSurfaceVariant = Color(0xFF566A63),
+    outline = Color(0xFFB7C7BF),
+    outlineVariant = Color(0xFFCBD8D2)
+)
+
+private val DimNightDarkColorScheme = DarkColorScheme.copy(
+    primary = Color(0xFF3CB592),
+    onPrimary = Color(0xFF0B1412),
+    primaryContainer = Color(0xFF18362E),
+    onPrimaryContainer = Color(0xFF8FD9C1),
+    secondary = Color(0xFF2D9678),
+    tertiary = Color(0xFFC0A76E),
+    background = Color(0xFF0E1514),
+    onBackground = Color(0xFFD2DDD8),
+    surface = Color(0xFF172220),
+    onSurface = Color(0xFFD2DDD8),
+    surfaceVariant = Color(0xFF1D2B28),
+    onSurfaceVariant = Color(0xFFB5A47A),
+    outline = Color(0xFF2D413B),
+    outlineVariant = Color(0xFF23332E)
+)
+
+private val DimNightLightExtendedColors = LightExtendedColors.copy(
+    headerGradientStart = Color(0xFF1B443C),
+    headerGradientMid = Color(0xFF215249),
+    headerGradientEnd = Color(0xFF2B655A),
+    headerSubtitleAccent = Color(0xFFD9CA9F),
+    sagePrimary = Color(0xFF28725E),
+    onSagePrimary = Color(0xFFF4F8F6),
+    sageContainer = Color(0xFFDCEBE4),
+    onSageContainer = Color(0xFF1D3E37),
+    interactiveAccent = Color(0xFF28725E),
+    innerContainer = Color(0xFFE2EBE6),
+    glassCardSurface = Color(0xFFF3F7F4),
+    resultSurface = Color(0xFFE3ECE7),
+    resultBorder = Color(0xFFB7C7BF),
+    metricCardSurface = Color(0xFFF3F7F4),
+    metricCardBorder = Color(0xFFCBD8D2),
+    metricValueInk = Color(0xFF1D3E37),
+    cardBorder = Color(0xFFCBD8D2),
+    glassBorder = Color(0xFFCBD8D2)
+)
+
+private val DimNightDarkExtendedColors = DarkExtendedColors.copy(
+    headerGradientStart = Color(0xFF122C27),
+    headerGradientMid = Color(0xFF163630),
+    headerGradientEnd = Color(0xFF1C433B),
+    headerSubtitleAccent = Color(0xFFCBB98B),
+    onlineIndicatorDot = Color(0xFF3CB592),
+    sagePrimary = Color(0xFF3CB592),
+    onSagePrimary = Color(0xFF0B1412),
+    sageContainer = Color(0xFF18362E),
+    onSageContainer = Color(0xFF8FD9C1),
+    emeraldAccent = Color(0xFF3CB592),
+    interactiveAccent = Color(0xFF3CB592),
+    innerContainer = Color(0xFF1D2B28),
+    glassCardSurface = Color(0xFF172220),
+    glassSheetSurface = Color(0xFF111A18),
+    resultSurface = Color(0xFF1B2B27),
+    resultBorder = Color(0xFF2D413B),
+    metricCardSurface = Color(0xFF172220),
+    metricCardBorder = Color(0xFF2B3E38),
+    metricValueInk = Color(0xFF7DD4B8),
+    cardBorder = Color(0xFF23332E),
+    glassBorder = Color(0xFF23332E),
+    amberAccent = Color(0xFFC0A76E),
+    amberTextReadable = Color(0xFFC8B484)
+)
+
 private val SoundingShapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
@@ -312,22 +468,48 @@ object SoundingThemeExtras {
     val colors: SoundingExtendedColors
         @Composable
         get() = LocalSoundingExtendedColors.current
+
+    val display: com.example.data.local.DisplaySettingsState
+        @Composable
+        get() = LocalDisplaySettings.current
 }
 
 @Composable
 fun SoundingTangkiTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    displaySettings: com.example.data.local.DisplaySettingsState = com.example.data.local.DisplaySettingsState(),
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
+    val colorScheme = when (displaySettings.accentScheme) {
+        com.example.data.local.AccentColorScheme.EMERALD_LUXURY ->
+            if (darkTheme) DarkColorScheme else LightColorScheme
+        com.example.data.local.AccentColorScheme.HIGH_CONTRAST_FIELD ->
+            if (darkTheme) HighContrastDarkColorScheme else HighContrastLightColorScheme
+        com.example.data.local.AccentColorScheme.DIM_NIGHT_SHIFT ->
+            if (darkTheme) DimNightDarkColorScheme else DimNightLightColorScheme
+    }
+    val extendedColors = when (displaySettings.accentScheme) {
+        com.example.data.local.AccentColorScheme.EMERALD_LUXURY ->
+            if (darkTheme) DarkExtendedColors else LightExtendedColors
+        com.example.data.local.AccentColorScheme.HIGH_CONTRAST_FIELD ->
+            if (darkTheme) HighContrastDarkExtendedColors else HighContrastLightExtendedColors
+        com.example.data.local.AccentColorScheme.DIM_NIGHT_SHIFT ->
+            if (darkTheme) DimNightDarkExtendedColors else DimNightLightExtendedColors
+    }
+    val scaledTypography = androidx.compose.runtime.remember(displaySettings.textScale) {
+        buildScaledTypography(displaySettings.textScale.scaleFactor)
+    }
 
-    CompositionLocalProvider(LocalSoundingExtendedColors provides extendedColors) {
+    CompositionLocalProvider(
+        LocalSoundingExtendedColors provides extendedColors,
+        LocalDisplaySettings provides displaySettings
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = SoundingTypography,
+            typography = scaledTypography,
             shapes = SoundingShapes,
             content = content
         )
     }
 }
+

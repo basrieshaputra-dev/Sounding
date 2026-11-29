@@ -25,6 +25,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +98,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.firebase.AppCheckInitializer
 import com.example.data.firebase.EmailVerificationAuthHelper
 import com.example.data.firebase.FirebaseSafeProvider
+import com.example.data.local.DisplayPreferences
 import com.example.data.photoreport.PhotoReportJobStatus
 import com.example.data.photoreport.PhotoReportNotifier
 import com.example.data.photoreport.PhotoReportOcrWorker
@@ -117,6 +120,7 @@ import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AppSplashScreen
 import com.example.ui.screens.BlendingScreen
 import com.example.ui.screens.CalculatorScreen
+import com.example.ui.screens.DisplaySettingsScreen
 import com.example.ui.screens.DraftReportScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.LicenseActivationBottomSheet
@@ -179,6 +183,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         FirebaseSafeProvider.ensureInitialized(applicationContext)
+        DisplayPreferences.ensureLoaded(applicationContext)
         PhotoReportStore.ensureLoaded(applicationContext)
         PhotoReportNotifier.ensureChannel(applicationContext)
         handleLaunchIntent(intent)
@@ -205,11 +210,15 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val updateUiState by updateViewModel.uiState.collectAsStateWithLifecycle()
             val photoReports by PhotoReportStore.records.collectAsStateWithLifecycle()
+            val displaySettings by DisplayPreferences.state.collectAsStateWithLifecycle()
+            val isSystemDark = isSystemInDarkTheme()
+            val effectiveDarkTheme = displaySettings.resolveIsDark(isSystemDark)
             val shortcutCameraTrigger by pendingPhotoCameraTrigger.collectAsStateWithLifecycle()
             val notifOpenReportId by pendingOpenPhotoReportId.collectAsStateWithLifecycle()
             var showSplash by rememberSaveable { mutableStateOf(true) }
             var hasEnteredSection by rememberSaveable { mutableStateOf(false) }
             var showPhotoCaptureScreen by rememberSaveable { mutableStateOf(false) }
+            var showDisplaySettings by rememberSaveable { mutableStateOf(false) }
             var activeQuickCheckJobId by rememberSaveable { mutableStateOf<String?>(null) }
             var authOverlayRequest by remember { mutableStateOf<EmailVerificationRequest?>(null) }
             var hasRequestedNotifPermission by remember { mutableStateOf(false) }
@@ -231,6 +240,7 @@ class MainActivity : ComponentActivity() {
                 if (shortcutCameraTrigger && uiState.isOperatorLoggedIn) {
                     pendingPhotoCameraTrigger.value = false
                     showSplash = false
+                    showDisplaySettings = false
                     activeQuickCheckJobId = null
                     showPhotoCaptureScreen = true
                 }
@@ -241,6 +251,7 @@ class MainActivity : ComponentActivity() {
                 if (!targetId.isNullOrBlank() && uiState.isOperatorLoggedIn) {
                     pendingOpenPhotoReportId.value = null
                     showSplash = false
+                    showDisplaySettings = false
                     showPhotoCaptureScreen = false
                     activeQuickCheckJobId = targetId
                 }
@@ -250,11 +261,12 @@ class MainActivity : ComponentActivity() {
                 if (!uiState.isOperatorLoggedIn) {
                     hasEnteredSection = false
                     showPhotoCaptureScreen = false
+                    showDisplaySettings = false
                     activeQuickCheckJobId = null
                 }
             }
 
-            LaunchedEffect(showSplash, uiState.isDarkTheme) {
+            LaunchedEffect(showSplash, effectiveDarkTheme) {
                 if (showSplash) {
                     enableEdgeToEdge(
                         statusBarStyle = SystemBarStyle.light(
@@ -267,7 +279,7 @@ class MainActivity : ComponentActivity() {
                         )
                     )
                 } else {
-                    val surfaceColor = if (uiState.isDarkTheme) 0xFF0B1412.toInt() else 0xFFF8FAF9.toInt()
+                    val surfaceColor = if (effectiveDarkTheme) 0xFF0B1715.toInt() else 0xFFF3F6F3.toInt()
                     runCatching {
                         window.setBackgroundDrawable(ColorDrawable(surfaceColor))
                     }
@@ -328,7 +340,15 @@ class MainActivity : ComponentActivity() {
 
             val showAuthScreen = !uiState.isOperatorLoggedIn || authOverlayRequest != null
 
-            SoundingTangkiTheme(darkTheme = uiState.isDarkTheme) {
+            val toggleQuickThemeAction = {
+                DisplayPreferences.toggleQuickTheme(applicationContext, effectiveDarkTheme)
+                Unit
+            }
+
+            SoundingTangkiTheme(
+                darkTheme = effectiveDarkTheme,
+                displaySettings = displaySettings
+            ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (showAuthScreen) {
                         val req = authOverlayRequest
@@ -418,6 +438,17 @@ class MainActivity : ComponentActivity() {
                                 onClose = { activeQuickCheckJobId = null }
                             )
                         }
+                    } else if (showDisplaySettings) {
+                        DisplaySettingsScreen(
+                            settings = displaySettings,
+                            onUpdateSettings = { transform ->
+                                DisplayPreferences.update(applicationContext, transform)
+                            },
+                            onResetToDefaults = {
+                                DisplayPreferences.resetToDefaults(applicationContext)
+                            },
+                            onClose = { showDisplaySettings = false }
+                        )
                     } else if (!hasEnteredSection) {
                         val sectionPhotoReports = remember(photoReports, uiState.selectedSection) {
                             photoReports.filter { it.sectionId.equals(uiState.selectedSection.id, ignoreCase = true) }
@@ -425,10 +456,11 @@ class MainActivity : ComponentActivity() {
                         OperatorSectionHomeScreen(
                             activeAccountName = uiState.activeAccountName,
                             selectedSection = uiState.selectedSection,
-                            isDarkTheme = uiState.isDarkTheme,
+                            isDarkTheme = effectiveDarkTheme,
                             isOnlineRealtime = uiState.isOnlineRealtime,
                             photoReports = sectionPhotoReports,
-                            onToggleTheme = viewModel::toggleTheme,
+                            onToggleTheme = toggleQuickThemeAction,
+                            onOpenDisplaySettings = { showDisplaySettings = true },
                             onOpenPhotoReportCamera = { showPhotoCaptureScreen = true },
                             onOpenLatestReadyPhotoReport = { rec -> activeQuickCheckJobId = rec.id },
                             onSelectAvailableSection = { section ->
@@ -442,9 +474,12 @@ class MainActivity : ComponentActivity() {
                         }
                         SoundingTangkiApp(
                             uiState = uiState,
+                            isDarkTheme = effectiveDarkTheme,
                             viewModel = viewModel,
                             updateUiState = updateUiState,
                             photoReports = sectionPhotoReports,
+                            onToggleTheme = toggleQuickThemeAction,
+                            onOpenDisplaySettings = { showDisplaySettings = true },
                             onOpenPhotoReportCamera = { showPhotoCaptureScreen = true },
                             onOpenPhotoReportQuickCheck = { rec -> activeQuickCheckJobId = rec.id },
                             onRetryPhotoReport = { rec ->
@@ -523,9 +558,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun SoundingTangkiApp(
     uiState: SoundingUiState,
+    isDarkTheme: Boolean,
     viewModel: SoundingViewModel,
     updateUiState: AppUpdateUiState,
     photoReports: List<com.example.data.photoreport.PhotoShiftReportRecord> = emptyList(),
+    onToggleTheme: () -> Unit = viewModel::toggleTheme,
+    onOpenDisplaySettings: () -> Unit = {},
     onOpenPhotoReportCamera: () -> Unit = {},
     onOpenPhotoReportQuickCheck: (com.example.data.photoreport.PhotoShiftReportRecord) -> Unit = {},
     onRetryPhotoReport: (com.example.data.photoreport.PhotoShiftReportRecord) -> Unit = {},
@@ -688,14 +726,15 @@ fun SoundingTangkiApp(
             topBar = {
                 AppBrandHeader(
                     activeAccountName = uiState.activeAccountName,
-                    isDarkTheme = uiState.isDarkTheme,
+                    isDarkTheme = isDarkTheme,
                     isCloudConnected = uiState.isCloudConnected,
                     isOnlineRealtime = uiState.isOnlineRealtime,
                     isAboutSelected = uiState.selectedTab == AppTab.ABOUT,
                     onSwitchSection = onSwitchSection,
                     onOpenSwitchAccount = { showSwitchUsernameSheet = true },
                     onConnectCloud = ::openEmailCloudVerification,
-                    onToggleTheme = viewModel::toggleTheme,
+                    onToggleTheme = onToggleTheme,
+                    onOpenDisplaySettings = onOpenDisplaySettings,
                     onOpenAbout = {
                         viewModel.selectTab(
                             if (uiState.selectedTab == AppTab.ABOUT) AppTab.CALCULATOR else AppTab.ABOUT
@@ -1138,6 +1177,7 @@ private fun AppBrandHeader(
     onOpenSwitchAccount: () -> Unit,
     onConnectCloud: () -> Unit,
     onToggleTheme: () -> Unit,
+    onOpenDisplaySettings: () -> Unit,
     onOpenAbout: () -> Unit
 ) {
     val extras = SoundingThemeExtras.colors
@@ -1151,6 +1191,7 @@ private fun AppBrandHeader(
     val toggleCd = stringResource(
         if (isDarkTheme) R.string.cd_switch_to_light else R.string.cd_switch_to_dark
     )
+    val settingsCd = stringResource(R.string.cd_open_display_settings)
     val aboutCd = stringResource(R.string.cd_open_about)
     val switchAccountCd = stringResource(R.string.cd_switch_username)
     val switchSectionCd = stringResource(R.string.cd_switch_section)
@@ -1379,10 +1420,10 @@ private fun AppBrandHeader(
                     }
                 }
 
-                // Right Utility Controls: Compact About & Theme Switcher
+                // Right Utility Controls: Compact About, Theme Switcher & Display Settings
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     val pillShape = RoundedCornerShape(12.dp)
                     Box(
@@ -1406,7 +1447,7 @@ private fun AppBrandHeader(
                             }
                         ) {
                             Box(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -1436,11 +1477,41 @@ private fun AppBrandHeader(
                             color = Color.White.copy(alpha = 0.16f)
                         ) {
                             Box(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(pillShape)
+                            .clickable(
+                                role = Role.Button,
+                                onClick = onOpenDisplaySettings
+                            )
+                            .semantics { contentDescription = settingsCd }
+                            .testTag("header_settings_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = pillShape,
+                            color = Color.White.copy(alpha = 0.16f)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(17.dp)

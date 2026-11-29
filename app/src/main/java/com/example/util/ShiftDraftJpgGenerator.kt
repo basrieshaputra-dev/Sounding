@@ -14,6 +14,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
+import com.example.data.local.DisplayPreferences
 import com.example.data.model.ShiftDraftEngine
 import com.example.data.model.ShiftReportDraft
 import com.example.data.model.SoundingPointDraft
@@ -63,6 +64,10 @@ object ShiftDraftJpgGenerator {
         context: Context,
         draft: ShiftReportDraft
     ): Bitmap {
+        val displayPrefs = DisplayPreferences.current(context)
+        val jpgScale = displayPrefs.jpgFontSize.scaleFactor
+        val showLogoAndIdentity = displayPrefs.showJpgLogoAndIdentity
+
         val sansRegular = ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) ?: Typeface.SANS_SERIF
         val sansBold = Typeface.create(sansRegular, Typeface.BOLD)
         val monoRegular = ResourcesCompat.getFont(context, R.font.jetbrains_mono) ?: Typeface.MONOSPACE
@@ -83,7 +88,7 @@ object ShiftDraftJpgGenerator {
 
         // Pre-calculate exact heights
         val topStripeH = 14f
-        val headerH = 136f
+        val headerH = if (showLogoAndIdentity) 136f else 94f
         val metaH = 78f
         val sectionTitleH = 42f
 
@@ -148,20 +153,22 @@ object ShiftDraftJpgGenerator {
 
         var y = topStripeH + 22f
 
-        // Corporate Header + Logo
-        val logoSize = 96f
-        val logoRect = RectF(width - margin - logoSize, y + 8f, width - margin, y + 8f + logoSize)
-        canvas.drawRoundRect(logoRect, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
-        canvas.drawRoundRect(logoRect, 18f, 18f, borderPaint)
-        BitmapFactory.decodeResource(context.resources, R.drawable.ic_company_logo)?.let { bmp ->
-            val pad = 12f
-            canvas.drawBitmap(
-                bmp,
-                null,
-                RectF(logoRect.left + pad, logoRect.top + pad, logoRect.right - pad, logoRect.bottom - pad),
-                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            )
-            bmp.recycle()
+        // Corporate Header + Optional Logo
+        if (showLogoAndIdentity) {
+            val logoSize = 96f
+            val logoRect = RectF(width - margin - logoSize, y + 8f, width - margin, y + 8f + logoSize)
+            canvas.drawRoundRect(logoRect, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+            canvas.drawRoundRect(logoRect, 18f, 18f, borderPaint)
+            BitmapFactory.decodeResource(context.resources, R.drawable.ic_company_logo)?.let { bmp ->
+                val pad = 12f
+                canvas.drawBitmap(
+                    bmp,
+                    null,
+                    RectF(logoRect.left + pad, logoRect.top + pad, logoRect.right - pad, logoRect.bottom - pad),
+                    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                )
+                bmp.recycle()
+            }
         }
 
         canvas.drawText(
@@ -171,29 +178,35 @@ object ShiftDraftJpgGenerator {
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = COLOR_DEEP_TEAL
                 typeface = sansBold
-                textSize = 36f
+                textSize = 36f * jpgScale
             }
         )
         canvas.drawText(
-            "FAC - SPECIALTY FATS - TEXTURIZING  •  PT Permata Hijau Palm Oleo – Belawan",
+            if (showLogoAndIdentity) {
+                "FAC - SPECIALTY FATS - TEXTURIZING  •  PT Permata Hijau Palm Oleo – Belawan"
+            } else {
+                "FAC - SPECIALTY FATS - TEXTURIZING"
+            },
             margin,
             y + 72f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = COLOR_LEAF_GREEN
                 typeface = sansBold
-                textSize = 20f
+                textSize = 20f * jpgScale
             }
         )
-        canvas.drawText(
-            "Draft Laporan Terpadu (Ringkasan Stok & TF + Tabel Detail S. Awal / S. Akhir) • App By. Basri syaputra ID 11536",
-            margin,
-            y + 104f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_INK_MUTED
-                typeface = sansRegular
-                textSize = 17f
-            }
-        )
+        if (showLogoAndIdentity) {
+            canvas.drawText(
+                "Draft Laporan Terpadu (Ringkasan Stok & TF + Tabel Detail S. Awal / S. Akhir) • App By. Basri syaputra ID 11536",
+                margin,
+                y + 104f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_INK_MUTED
+                    typeface = sansRegular
+                    textSize = 17f * jpgScale
+                }
+            )
+        }
         y += headerH + 14f
 
         // Report Identity Strip
@@ -465,18 +478,20 @@ object ShiftDraftJpgGenerator {
         y += detailTowerH + 22f
 
         // Footer
-        val generatedAt = SoundingFormatters.formatDisplayDateTime(System.currentTimeMillis())
-        canvas.drawText(
-            "Dicetak: $generatedAt  •  Sounding Preblend & Towertank • FAC - SPECIALTY FATS - TEXTURIZING • App By. Basri syaputra ID 11536",
-            width / 2f,
-            y + 24f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_INK_MUTED
-                typeface = sansRegular
-                textSize = 15.5f
-                textAlign = Paint.Align.CENTER
-            }
-        )
+        if (showLogoAndIdentity) {
+            val generatedAt = SoundingFormatters.formatDisplayDateTime(System.currentTimeMillis())
+            canvas.drawText(
+                "Dicetak: $generatedAt  •  Sounding Preblend & Towertank • FAC - SPECIALTY FATS - TEXTURIZING • App By. Basri syaputra ID 11536",
+                width / 2f,
+                y + 24f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_INK_MUTED
+                    typeface = sansRegular
+                    textSize = 15.5f * jpgScale
+                    textAlign = Paint.Align.CENTER
+                }
+            )
+        }
 
         return bitmap
     }

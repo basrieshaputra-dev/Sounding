@@ -4,8 +4,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
+import com.example.R
+import com.example.data.firebase.AppCheckInitializer
+import com.example.data.firebase.FirebaseSafeProvider
 import com.example.data.local.OperatorPreferences
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.content
@@ -128,15 +133,43 @@ object GeminiPhotoReportOcrEngine : PhotoReportOcrEngine {
         optionalProperties = listOf("notes")
     )
 
-    private val model by lazy {
-        Firebase.ai.generativeModel(
-            modelName = MODEL_NAME,
-            generationConfig = generationConfig {
-                temperature = 0.0f
-                responseMimeType = "application/json"
-                responseSchema = reportResponseSchema
+    @Volatile
+    private var cachedModelAppName: String? = null
+
+    @Volatile
+    private var cachedModel: GenerativeModel? = null
+
+    private fun resolveModel(context: Context): GenerativeModel {
+        val appContext = context.applicationContext
+        val app: FirebaseApp = FirebaseSafeProvider.getApp(appContext)
+            ?: throw IllegalStateException(
+                appContext.getString(R.string.photo_report_error_firebase_unavailable)
+            )
+        AppCheckInitializer.configureAppCheck(appContext, null)
+
+        val existing = cachedModel
+        if (existing != null && cachedModelAppName == app.name) {
+            return existing
+        }
+
+        return synchronized(this) {
+            val rechecked = cachedModel
+            if (rechecked != null && cachedModelAppName == app.name) {
+                rechecked
+            } else {
+                Firebase.ai(app = app).generativeModel(
+                    modelName = MODEL_NAME,
+                    generationConfig = generationConfig {
+                        temperature = 0.0f
+                        responseMimeType = "application/json"
+                        responseSchema = reportResponseSchema
+                    }
+                ).also { created ->
+                    cachedModel = created
+                    cachedModelAppName = app.name
+                }
             }
-        )
+        }
     }
 
     private const val STRICT_VERBATIM_PROMPT = """
@@ -178,9 +211,10 @@ ATURAN KETAT PEMBACAAN (WAJIB DIPATUHI):
                 }
             }
 
+            val activeModel = resolveModel(context)
             val responseText = try {
                 val response = withTimeout(INFERENCE_TIMEOUT_MS) {
-                    model.generateContent(inputContent)
+                    activeModel.generateContent(inputContent)
                 }
                 response.text?.trim()
                     ?: throw IllegalStateException("Respons Gemini kosong saat membaca foto laporan.")

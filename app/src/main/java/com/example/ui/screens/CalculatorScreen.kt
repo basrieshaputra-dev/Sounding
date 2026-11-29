@@ -109,19 +109,24 @@ fun CalculatorScreen(
     var showProductPicker by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val extras = SoundingThemeExtras.colors
+    val display = SoundingThemeExtras.display
+    val density = display.layoutDensity
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(
+                horizontal = density.screenHorizontalPaddingDp.dp,
+                vertical = density.screenVerticalPaddingDp.dp
+            ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 640.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacingDp.dp)
         ) {
             // Input Parameters Card (Warm Off-White / Charcoal surface with soft depth)
             Card(
@@ -134,8 +139,8 @@ fun CalculatorScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(density.cardPaddingDp.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacingDp.dp)
                 ) {
                     val parsedCurrentTemp = remember(uiState.tempInput) {
                         CalibrationEngine.parseDecimalInput(uiState.tempInput)
@@ -513,63 +518,65 @@ fun CalculatorScreen(
                             }
 
                             // Quick-select temperature preset chips (45°, 50°, 55°, 60°) aligned to bottom-right
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("temp_presets_row"),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val tempPresets = listOf(45, 50, 55, 60)
-                                tempPresets.forEach { preset ->
-                                    val isSelected = parsedCurrentTemp != null &&
-                                        abs(parsedCurrentTemp - preset.toDouble()) < 0.001
-                                    val presetDescription = stringResource(R.string.cd_temp_preset_format, preset)
-                                    Surface(
-                                        modifier = Modifier
-                                            .widthIn(min = 48.dp)
-                                            .heightIn(min = 38.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .clickable {
-                                                focusManager.clearFocus()
-                                                onTempChanged(preset.toString())
-                                            }
-                                            .semantics { contentDescription = presetDescription }
-                                            .testTag("temp_preset_$preset"),
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = if (isSelected) {
-                                            extras.amberAccent
-                                        } else if (extras.isDark) {
-                                            extras.innerContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surface
-                                        },
-                                        border = BorderStroke(
-                                            width = if (isSelected) 1.5.dp else 1.dp,
+                            if (display.showQuickTempChips) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("temp_presets_row"),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val tempPresets = listOf(45, 50, 55, 60)
+                                    tempPresets.forEach { preset ->
+                                        val isSelected = parsedCurrentTemp != null &&
+                                            abs(parsedCurrentTemp - preset.toDouble()) < 0.001
+                                        val presetDescription = stringResource(R.string.cd_temp_preset_format, preset)
+                                        Surface(
+                                            modifier = Modifier
+                                                .widthIn(min = 48.dp)
+                                                .heightIn(min = 38.dp)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .clickable {
+                                                    focusManager.clearFocus()
+                                                    onTempChanged(preset.toString())
+                                                }
+                                                .semantics { contentDescription = presetDescription }
+                                                .testTag("temp_preset_$preset"),
+                                            shape = RoundedCornerShape(999.dp),
                                             color = if (isSelected) {
                                                 extras.amberAccent
+                                            } else if (extras.isDark) {
+                                                extras.innerContainer
                                             } else {
-                                                MaterialTheme.colorScheme.outline
-                                            }
-                                        )
-                                    ) {
-                                        Box(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = "$preset°",
-                                                style = MonoTypography.badge.copy(
-                                                    fontSize = 12.sp,
-                                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
-                                                ),
+                                                MaterialTheme.colorScheme.surface
+                                            },
+                                            border = BorderStroke(
+                                                width = if (isSelected) 1.5.dp else 1.dp,
                                                 color = if (isSelected) {
-                                                    extras.onAmberAccent
+                                                    extras.amberAccent
                                                 } else {
-                                                    MaterialTheme.colorScheme.onSurface
-                                                },
-                                                maxLines = 1
+                                                    MaterialTheme.colorScheme.outline
+                                                }
                                             )
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = "$preset°",
+                                                    style = MonoTypography.badge.copy(
+                                                        fontSize = 12.sp,
+                                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                                    ),
+                                                    color = if (isSelected) {
+                                                        extras.onAmberAccent
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    },
+                                                    maxLines = 1
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -625,8 +632,8 @@ fun CalculatorScreen(
                 exit = fadeOut() + shrinkVertically()
             ) {
                 if (calc != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (!calc.isManualKg) {
+                    Column(verticalArrangement = Arrangement.spacedBy(density.itemSpacingDp.dp)) {
+                        if (!calc.isManualKg && display.showTankVisual) {
                             VerticalCylinderTankDiagram(
                                 calc = calc,
                                 stockKgEditInput = uiState.diagramStockKgInput,
@@ -759,6 +766,8 @@ fun CalculatorScreen(
 @Composable
 private fun CalculationResultCard(calc: SoundingCalculation) {
     val extras = SoundingThemeExtras.colors
+    val display = SoundingThemeExtras.display
+    val density = display.layoutDensity
 
     Surface(
         modifier = Modifier
@@ -772,8 +781,8 @@ private fun CalculationResultCard(calc: SoundingCalculation) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(density.cardPaddingDp.dp),
+            verticalArrangement = Arrangement.spacedBy(density.itemSpacingDp.dp)
         ) {
             Text(
                 text = stringResource(R.string.result_card_title).uppercase(),
@@ -855,7 +864,8 @@ private fun CalculationResultCard(calc: SoundingCalculation) {
 
                     DetailRow(
                         label = stringResource(R.string.detail_high_level),
-                        value = "${SoundingFormatters.formatFixed(calc.highLevel, 2)} cm ($highFormula)"
+                        value = "${SoundingFormatters.formatFixed(calc.highLevel, 2)} cm ($highFormula)",
+                        isPrimaryNumeric = true
                     )
                     DetailRow(
                         label = stringResource(R.string.detail_table_vol, calc.baseHeight),
@@ -872,12 +882,14 @@ private fun CalculationResultCard(calc: SoundingCalculation) {
                     DetailRow(
                         label = stringResource(R.string.detail_total_vol),
                         value = "${SoundingFormatters.formatFixed(calc.totalVol, 2)} L",
-                        emphasize = true
+                        emphasize = true,
+                        isPrimaryNumeric = true
                     )
                     DetailRow(
                         label = stringResource(R.string.detail_corrected_vol),
                         value = "${SoundingFormatters.formatIndonesianFixed(calc.correctedVol, 2)} L",
-                        emphasize = true
+                        emphasize = true,
+                        isPrimaryNumeric = true
                     )
                     DetailRow(
                         label = stringResource(
@@ -888,7 +900,8 @@ private fun CalculationResultCard(calc: SoundingCalculation) {
                     )
                     DetailRow(
                         label = stringResource(R.string.metric_stock_ton),
-                        value = "${SoundingFormatters.formatTon(calc.stockTon)} Ton"
+                        value = "${SoundingFormatters.formatTon(calc.stockTon)} Ton",
+                        isPrimaryNumeric = true
                     )
                 }
             }
@@ -903,21 +916,34 @@ private fun MetricBox(
     modifier: Modifier = Modifier
 ) {
     val extras = SoundingThemeExtras.colors
-    val metricTextStyle = when {
+    val display = SoundingThemeExtras.display
+    val baseHero = when {
         value.length >= 13 -> MonoTypography.heroMetric.copy(fontSize = 16.sp, lineHeight = 22.sp)
         value.length >= 11 -> MonoTypography.heroMetric.copy(fontSize = 18.sp, lineHeight = 24.sp)
         else -> MonoTypography.heroMetric
     }
+    val metricTextStyle = MonoTypography.scaledStyle(
+        base = baseHero,
+        scale = display.textScale.scaleFactor,
+        emphasizeBold = display.boldPrimaryNumbers,
+        maxScale = 1.18f
+    )
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = extras.metricCardSurface,
-        border = BorderStroke(1.dp, extras.metricCardBorder)
+        border = BorderStroke(
+            width = if (display.boldPrimaryNumbers) 1.5.dp else 1.dp,
+            color = if (display.boldPrimaryNumbers) extras.sagePrimary.copy(alpha = 0.55f) else extras.metricCardBorder
+        )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = 10.dp,
+                    vertical = if (display.layoutDensity == com.example.data.local.LayoutDensity.COMPACT) 8.dp else 12.dp
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -940,7 +966,7 @@ private fun MetricBox(
             Text(
                 text = value,
                 style = metricTextStyle,
-                color = extras.metricValueInk,
+                color = if (display.boldPrimaryNumbers) MaterialTheme.colorScheme.onSurface else extras.metricValueInk,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -952,8 +978,17 @@ private fun MetricBox(
 private fun DetailRow(
     label: String,
     value: String,
-    emphasize: Boolean = false
+    emphasize: Boolean = false,
+    isPrimaryNumeric: Boolean = false
 ) {
+    val display = SoundingThemeExtras.display
+    val boostNumber = display.boldPrimaryNumbers && isPrimaryNumeric
+    val valueStyle = MonoTypography.scaledStyle(
+        base = MonoTypography.detailValue,
+        scale = display.textScale.scaleFactor,
+        emphasizeBold = boostNumber,
+        maxScale = 1.22f
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -961,19 +996,19 @@ private fun DetailRow(
     ) {
         Text(
             text = label,
-            style = if (emphasize) {
+            style = if (emphasize || boostNumber) {
                 MaterialTheme.typography.labelMedium
             } else {
                 MaterialTheme.typography.bodySmall
             },
-            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = if (emphasize) 1f else 0.82f),
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = if (emphasize || boostNumber) 1f else 0.82f),
             modifier = Modifier.weight(1f)
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = value,
-            style = MonoTypography.detailValue,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            style = valueStyle,
+            color = if (boostNumber) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer,
             textAlign = TextAlign.End
         )
     }

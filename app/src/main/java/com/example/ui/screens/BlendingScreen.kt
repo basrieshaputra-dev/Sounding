@@ -83,6 +83,7 @@ import com.example.data.BlendingQuantities
 import com.example.data.PearsonSquareResult
 import com.example.data.QuantityInputSource
 import com.example.data.ShorteningSpec
+import com.example.data.local.LayoutDensity
 import com.example.ui.theme.MonoTypography
 import com.example.ui.theme.OilYellowDeep
 import com.example.ui.theme.SoundingThemeExtras
@@ -1441,6 +1442,7 @@ private fun ShorteningSpecPickerBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val extras = SoundingThemeExtras.colors
+    val display = SoundingThemeExtras.display
     var searchQuery by remember { mutableStateOf("") }
 
     val filteredSpecs = remember(searchQuery) {
@@ -1469,7 +1471,7 @@ private fun ShorteningSpecPickerBottomSheet(
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp)
+                .padding(bottom = 14.dp)
                 .testTag("shortening_spec_picker_sheet"),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -1478,7 +1480,7 @@ private fun ShorteningSpecPickerBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.blending_picker_title),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
@@ -1533,44 +1535,241 @@ private fun ShorteningSpecPickerBottomSheet(
                 shape = RoundedCornerShape(14.dp)
             )
 
-            LazyColumn(
+            // Judul Bagian Tunggal: Shortening
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 12.dp)
+                    .testTag("blending_picker_shortening_header"),
+                shape = RoundedCornerShape(12.dp),
+                color = extras.sageContainer.copy(alpha = if (extras.isDark) 0.72f else 0.85f),
+                border = BorderStroke(1.dp, extras.cardBorder)
             ) {
-                items(items = filteredSpecs, key = { it.id }) { spec ->
-                    val isSelected = spec.id == selectedSpec.id
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(extras.leafContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Science,
+                                contentDescription = null,
+                                tint = extras.onLeafContainer,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.blending_picker_group_shortening),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = extras.onLeafContainer
+                        )
+                        Text(
+                            text = "•",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = stringResource(R.string.blending_picker_group_mp_unit),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Surface(
+                        shape = BlendingPillShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, extras.cardBorder)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.blending_picker_count_format,
+                                filteredSpecs.size
+                            ),
+                            style = MonoTypography.badge.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = extras.leafAccentReadable,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            if (filteredSpecs.isEmpty()) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("blending_picker_empty_state"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = extras.innerContainer,
+                    border = BorderStroke(1.dp, extras.cardBorder)
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onSelect(spec) }
-                            .testTag("blending_spec_item_${spec.id}"),
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isSelected) extras.leafContainer else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) extras.leafAccent else extras.cardBorder
-                        )
+                            .padding(horizontal = 16.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.blending_picker_empty_search),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                val isCompact = display.layoutDensity == LayoutDensity.COMPACT
+                val itemVerticalPadding = if (isCompact) 7.dp else 9.dp
+                val itemSpacing = if (isCompact) 5.dp else 6.dp
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 480.dp),
+                    verticalArrangement = Arrangement.spacedBy(itemSpacing),
+                    contentPadding = PaddingValues(bottom = 12.dp)
+                ) {
+                    items(items = filteredSpecs, key = { it.id }) { spec ->
+                        val isSelected = spec.id == selectedSpec.id
+                        val meltingPointRange = remember(spec.id) {
+                            spec.name
+                                .removePrefix("Shortening")
+                                .trim()
+                                .ifEmpty { spec.meltingPointLabel.removeSuffix("°C").trim() }
+                        }
+
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .heightIn(min = 52.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onSelect(spec) }
+                                .testTag("blending_spec_item_${spec.id}"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSelected) extras.leafContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) extras.leafAccent else extras.cardBorder
+                            )
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = itemVerticalPadding),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = spec.name,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = if (isSelected) extras.onLeafContainer else MaterialTheme.colorScheme.onSurface
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = meltingPointRange,
+                                            style = MonoTypography.scaledStyle(
+                                                base = MonoTypography.subMetric.copy(
+                                                    fontSize = 15.5.sp,
+                                                    fontWeight = if (display.boldPrimaryNumbers) {
+                                                        FontWeight.Black
+                                                    } else {
+                                                        FontWeight.ExtraBold
+                                                    }
+                                                ),
+                                                scale = display.textScale.scaleFactor,
+                                                emphasizeBold = display.boldPrimaryNumbers,
+                                                maxScale = 1.18f
+                                            ),
+                                            color = if (isSelected) {
+                                                extras.onLeafContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "°C",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = if (isSelected) {
+                                                extras.onLeafContainer.copy(alpha = 0.8f)
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Filled.CheckCircle,
+                                                contentDescription = null,
+                                                tint = extras.leafAccentReadable,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "RPO ${BlendingEngine.formatPercent(spec.standardRpoPercent)}",
+                                            style = MonoTypography.badge.copy(
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = if (isSelected) {
+                                                extras.onLeafContainer
+                                            } else {
+                                                extras.leafAccentReadable
+                                            }
+                                        )
+                                        Text(
+                                            text = "•",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = "RPS ${BlendingEngine.formatPercent(spec.standardRpsPercent)}",
+                                            style = MonoTypography.badge.copy(
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = if (spec.standardRpsPercent <= 0.0) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            } else {
+                                                OilYellowDeep
+                                            }
+                                        )
+                                    }
+                                }
+
                                 Surface(
                                     shape = BlendingPillShape,
                                     color = if (isSelected) {
@@ -1586,34 +1785,14 @@ private fun ShorteningSpecPickerBottomSheet(
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         ),
-                                        color = if (isSelected) extras.onLimeButton else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        color = if (isSelected) {
+                                            extras.onLimeButton
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "RPO ${BlendingEngine.formatPercent(spec.standardRpoPercent)}",
-                                    style = MonoTypography.badge.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isSelected) extras.onLeafContainer else extras.leafAccentReadable
-                                )
-                                Text(
-                                    text = "•",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "RPS ${BlendingEngine.formatPercent(spec.standardRpsPercent)}",
-                                    style = MonoTypography.badge.copy(fontWeight = FontWeight.Bold),
-                                    color = if (spec.standardRpsPercent <= 0.0) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    } else {
-                                        OilYellowDeep
-                                    }
-                                )
                             }
                         }
                     }

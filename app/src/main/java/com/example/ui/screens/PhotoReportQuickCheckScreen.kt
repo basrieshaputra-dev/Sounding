@@ -503,9 +503,30 @@ fun PhotoReportQuickCheckScreen(
                                     if (record.errorMessage.isNotBlank()) {
                                         Text(
                                             text = record.errorMessage,
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                             color = MaterialTheme.colorScheme.onErrorContainer
                                         )
+                                    }
+                                    val isAppCheckRelated = record.errorMessage.contains("App Check", ignoreCase = true) ||
+                                        record.errorMessage.contains("debug token", ignoreCase = true) ||
+                                        record.errorMessage.contains("SHA", ignoreCase = true) ||
+                                        record.errorMessage.contains("403", ignoreCase = true)
+                                    if (isAppCheckRelated) {
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("quick_check_app_check_guidance"),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                            border = BorderStroke(1.dp, extras.warningBorder)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.photo_report_error_app_check_tip),
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(12.dp)
+                                            )
+                                        }
                                     }
                                     Button(
                                         onClick = ::retryOcr,

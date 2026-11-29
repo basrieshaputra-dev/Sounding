@@ -139,4 +139,47 @@ object MonoTypography {
         lineHeight = 15.sp,
         fontFeatureSettings = "tnum"
     )
+
+    fun scaledStyle(
+        base: TextStyle,
+        scale: Float,
+        emphasizeBold: Boolean = false,
+        maxScale: Float = 1.24f
+    ): TextStyle {
+        val effectiveScale = scale.coerceIn(0.88f, maxScale)
+        val boldBoost = if (emphasizeBold) 1.05f else 1f
+        val finalScale = effectiveScale * boldBoost
+        return base.copy(
+            fontSize = (base.fontSize.value * finalScale).sp,
+            lineHeight = (base.lineHeight.value * finalScale).sp,
+            fontWeight = if (emphasizeBold) FontWeight.ExtraBold else base.fontWeight
+        )
+    }
 }
+
+fun buildScaledTypography(scale: Float): Typography {
+    if (scale == 1.0f) return SoundingTypography
+    val bodyScale = scale.coerceIn(0.90f, 1.30f)
+    // Cap compact button & chip labels slightly so button layouts stay clean at 130%
+    val labelScale = scale.coerceIn(0.90f, 1.16f)
+
+    fun TextStyle.scaleBy(factor: Float): TextStyle = copy(
+        fontSize = (fontSize.value * factor).sp,
+        lineHeight = (lineHeight.value * factor).sp
+    )
+
+    return Typography(
+        displaySmall = SoundingTypography.displaySmall.scaleBy(bodyScale),
+        headlineSmall = SoundingTypography.headlineSmall.scaleBy(bodyScale),
+        titleLarge = SoundingTypography.titleLarge.scaleBy(bodyScale),
+        titleMedium = SoundingTypography.titleMedium.scaleBy(bodyScale),
+        titleSmall = SoundingTypography.titleSmall.scaleBy(bodyScale),
+        bodyLarge = SoundingTypography.bodyLarge.scaleBy(bodyScale),
+        bodyMedium = SoundingTypography.bodyMedium.scaleBy(bodyScale),
+        bodySmall = SoundingTypography.bodySmall.scaleBy(bodyScale),
+        labelLarge = SoundingTypography.labelLarge.scaleBy(labelScale),
+        labelMedium = SoundingTypography.labelMedium.scaleBy(labelScale),
+        labelSmall = SoundingTypography.labelSmall.scaleBy(labelScale)
+    )
+}
+

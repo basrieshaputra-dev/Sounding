@@ -16,6 +16,7 @@ import android.text.TextUtils
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.data.CalibrationEngine
+import com.example.data.local.DisplayPreferences
 import com.example.data.local.SoundingLogEntity
 import com.example.data.model.DailyReportMetadata
 import com.example.data.model.TransferLogItem
@@ -139,6 +140,10 @@ object DailyReportJpgGenerator {
         context: Context,
         snapshot: DailyReportSnapshot
     ): Bitmap {
+        val displayPrefs = DisplayPreferences.current(context)
+        val jpgScale = displayPrefs.jpgFontSize.scaleFactor
+        val showLogoAndIdentity = displayPrefs.showJpgLogoAndIdentity
+
         val sansRegular = ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) ?: Typeface.SANS_SERIF
         val sansBold = Typeface.create(sansRegular, Typeface.BOLD)
         val monoRegular = ResourcesCompat.getFont(context, R.font.jetbrains_mono) ?: Typeface.MONOSPACE
@@ -150,7 +155,7 @@ object DailyReportJpgGenerator {
         val colWidth = (width - margin * 2 - colGap) / 2f
 
         val topStripeH = 14f
-        val headerH = 142f
+        val headerH = if (showLogoAndIdentity) 142f else 98f
         val metaCardH = 78f
         val colHeaderH = 48f
         val tankRowH = 88f
@@ -199,56 +204,60 @@ object DailyReportJpgGenerator {
 
         var y = topStripeH + 24f
 
-        // Header block with 3 bold lines + company logo on right
-        val logoSize = 96f
-        val logoRect = RectF(
-            width - margin - logoSize,
-            y + 8f,
-            width - margin,
-            y + 8f + logoSize
-        )
-        val logoBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        // Header block with title + optional company logo and identity
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BORDER
             style = Paint.Style.STROKE
             strokeWidth = 2f
         }
-        canvas.drawRoundRect(logoRect, 18f, 18f, logoBgPaint)
-        canvas.drawRoundRect(logoRect, 18f, 18f, borderPaint)
-
-        val logoBitmap = BitmapFactory.decodeResource(context.resources, R.drawable.ic_company_logo)
-        if (logoBitmap != null) {
-            val pad = 12f
-            val dst = RectF(
-                logoRect.left + pad,
-                logoRect.top + pad,
-                logoRect.right - pad,
-                logoRect.bottom - pad
+        if (showLogoAndIdentity) {
+            val logoSize = 96f
+            val logoRect = RectF(
+                width - margin - logoSize,
+                y + 8f,
+                width - margin,
+                y + 8f + logoSize
             )
-            canvas.drawBitmap(logoBitmap, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-            logoBitmap.recycle()
+            val logoBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+            canvas.drawRoundRect(logoRect, 18f, 18f, logoBgPaint)
+            canvas.drawRoundRect(logoRect, 18f, 18f, borderPaint)
+
+            val logoBitmap = BitmapFactory.decodeResource(context.resources, R.drawable.ic_company_logo)
+            if (logoBitmap != null) {
+                val pad = 12f
+                val dst = RectF(
+                    logoRect.left + pad,
+                    logoRect.top + pad,
+                    logoRect.right - pad,
+                    logoRect.bottom - pad
+                )
+                canvas.drawBitmap(logoBitmap, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                logoBitmap.recycle()
+            }
         }
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_DEEP_TEAL
             typeface = sansBold
-            textSize = 36f
+            textSize = 36f * jpgScale
         }
         val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_LEAF_GREEN
             typeface = sansBold
-            textSize = 21f
+            textSize = 21f * jpgScale
             letterSpacing = 0.05f
         }
         val creditPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK_MUTED
             typeface = sansRegular
-            textSize = 18f
+            textSize = 18f * jpgScale
         }
 
         canvas.drawText("SOUNDING PREBLEND & TOWERTANK", margin, y + 40f, titlePaint)
         canvas.drawText("FAC - SPECIALTY FATS - TEXTURIZING", margin, y + 74f, subtitlePaint)
-        canvas.drawText("Laporan Harian Stok Tangki • App By. Basri syaputra ID 11536", margin, y + 106f, creditPaint)
+        if (showLogoAndIdentity) {
+            canvas.drawText("Laporan Harian Stok Tangki • App By. Basri syaputra ID 11536", margin, y + 106f, creditPaint)
+        }
 
         y += headerH + 6f
 
@@ -545,24 +554,26 @@ object DailyReportJpgGenerator {
         y += grandTotalH + 18f
 
         // Footer credit + timestamp reference
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_INK_MUTED
-            typeface = sansRegular
-            textSize = 15f
-            textAlign = Paint.Align.CENTER
+        if (showLogoAndIdentity) {
+            val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_INK_MUTED
+                typeface = sansRegular
+                textSize = 15f * jpgScale
+                textAlign = Paint.Align.CENTER
+            }
+            val refTimeText = if (snapshot.latestLogEpochMs != null) {
+                val latestFull = SoundingFormatters.formatDisplayDateTime(snapshot.latestLogEpochMs)
+                "Ref. Sounding Terakhir: $latestFull  •  Sounding Preblend & Towertank • App By. Basri syaputra ID 11536"
+            } else {
+                "Sounding Preblend & Towertank • FAC - SPECIALTY FATS - TEXTURIZING • App By. Basri syaputra ID 11536"
+            }
+            canvas.drawText(
+                refTimeText,
+                width / 2f,
+                y + 24f,
+                footerPaint
+            )
         }
-        val refTimeText = if (snapshot.latestLogEpochMs != null) {
-            val latestFull = SoundingFormatters.formatDisplayDateTime(snapshot.latestLogEpochMs)
-            "Ref. Sounding Terakhir: $latestFull  •  Sounding Preblend & Towertank • App By. Basri syaputra ID 11536"
-        } else {
-            "Sounding Preblend & Towertank • FAC - SPECIALTY FATS - TEXTURIZING • App By. Basri syaputra ID 11536"
-        }
-        canvas.drawText(
-            refTimeText,
-            width / 2f,
-            y + 24f,
-            footerPaint
-        )
 
         return bitmap
     }
