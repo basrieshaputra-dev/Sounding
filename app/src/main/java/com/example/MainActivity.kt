@@ -93,8 +93,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.firebase.AppCheckInitializer
 import com.example.data.firebase.EmailVerificationAuthHelper
 import com.example.data.firebase.FirebaseSafeProvider
+import com.example.data.photoreport.PhotoReportJobStatus
+import com.example.data.photoreport.PhotoReportNotifier
+import com.example.data.photoreport.PhotoReportOcrWorker
+import com.example.data.photoreport.PhotoReportStore
 import com.example.ui.AppTab
 import com.example.ui.AppUpdateStatus
 import com.example.ui.AppUpdateUiState
@@ -118,6 +123,8 @@ import com.example.ui.screens.LicenseActivationBottomSheet
 import com.example.ui.screens.LicenseExpiredScreen
 import com.example.ui.screens.OperatorAuthScreen
 import com.example.ui.screens.OperatorSectionHomeScreen
+import com.example.ui.screens.PhotoReportCaptureScreen
+import com.example.ui.screens.PhotoReportQuickCheckScreen
 import com.example.ui.screens.SwitchUsernameBottomSheet
 import com.example.ui.theme.MonoTypography
 import com.example.ui.theme.SoundingTangkiTheme
@@ -126,9 +133,11 @@ import com.example.util.AppUpdateChecker
 import com.example.util.AppUpdateNotifier
 import com.example.util.DailyReportJpgGenerator
 import com.example.util.GitHubReleaseInfo
+import com.example.util.PhotoShiftReportJpgGenerator
 import com.example.util.ShiftDraftJpgGenerator
 import com.example.util.SoundingFormatters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -139,8 +148,29 @@ private data class EmailVerificationRequest(
 
 class MainActivity : ComponentActivity() {
 
+    private val pendingPhotoCameraTrigger = MutableStateFlow(false)
+    private val pendingOpenPhotoReportId = MutableStateFlow<String?>(null)
+
+    private fun handleLaunchIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.action == PhotoReportNotifier.ACTION_PHOTO_REPORT_CAMERA) {
+            pendingPhotoCameraTrigger.value = true
+        }
+        val openReportId = intent.getStringExtra(PhotoReportNotifier.EXTRA_OPEN_PHOTO_REPORT_ID)
+        if (!openReportId.isNullOrBlank()) {
+            pendingOpenPhotoReportId.value = openReportId
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppCheckInitializer.configureAppCheck(this, intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching {
                 splashScreen.setOnExitAnimationListener { splashScreenView ->
@@ -149,6 +179,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         FirebaseSafeProvider.ensureInitialized(applicationContext)
+        PhotoReportStore.ensureLoaded(applicationContext)
+        PhotoReportNotifier.ensureChannel(applicationContext)
+        handleLaunchIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
                 android.graphics.Color.TRANSPARENT,
@@ -171,15 +204,53 @@ class MainActivity : ComponentActivity() {
             val updateViewModel: AppUpdateViewModel = viewModel()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val updateUiState by updateViewModel.uiState.collectAsStateWithLifecycle()
+            val photoReports by PhotoReportStore.records.collectAsStateWithLifecycle()
+            val shortcutCameraTrigger by pendingPhotoCameraTrigger.collectAsStateWithLifecycle()
+            val notifOpenReportId by pendingOpenPhotoReportId.collectAsStateWithLifecycle()
             var showSplash by rememberSaveable { mutableStateOf(true) }
             var hasEnteredSection by rememberSaveable { mutableStateOf(false) }
+            var showPhotoCaptureScreen by rememberSaveable { mutableStateOf(false) }
+            var activeQuickCheckJobId by rememberSaveable { mutableStateOf<String?>(null) }
             var authOverlayRequest by remember { mutableStateOf<EmailVerificationRequest?>(null) }
             var hasRequestedNotifPermission by remember { mutableStateOf(false) }
             var deferredNotificationRelease by remember { mutableStateOf<GitHubReleaseInfo?>(null) }
+            val activityScope = rememberCoroutineScope()
+            val rootLifecycleOwner = LocalLifecycleOwner.current
+
+            DisposableEffect(rootLifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        PhotoReportStore.reloadFromDisk(applicationContext)
+                    }
+                }
+                rootLifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { rootLifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            LaunchedEffect(shortcutCameraTrigger, uiState.isOperatorLoggedIn) {
+                if (shortcutCameraTrigger && uiState.isOperatorLoggedIn) {
+                    pendingPhotoCameraTrigger.value = false
+                    showSplash = false
+                    activeQuickCheckJobId = null
+                    showPhotoCaptureScreen = true
+                }
+            }
+
+            LaunchedEffect(notifOpenReportId, uiState.isOperatorLoggedIn) {
+                val targetId = notifOpenReportId
+                if (!targetId.isNullOrBlank() && uiState.isOperatorLoggedIn) {
+                    pendingOpenPhotoReportId.value = null
+                    showSplash = false
+                    showPhotoCaptureScreen = false
+                    activeQuickCheckJobId = targetId
+                }
+            }
 
             LaunchedEffect(uiState.isOperatorLoggedIn) {
                 if (!uiState.isOperatorLoggedIn) {
                     hasEnteredSection = false
+                    showPhotoCaptureScreen = false
+                    activeQuickCheckJobId = null
                 }
             }
 
@@ -306,23 +377,107 @@ class MainActivity : ComponentActivity() {
                             },
                             onCancelBack = { authOverlayRequest = null }
                         )
+                    } else if (showPhotoCaptureScreen) {
+                        PhotoReportCaptureScreen(
+                            activeSectionId = uiState.selectedSection.id,
+                            autoLaunchCamera = true,
+                            onJobQueued = { recordId, isOnlineNow ->
+                                showPhotoCaptureScreen = false
+                                activeQuickCheckJobId = recordId
+                                runCatching {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        getString(
+                                            if (isOnlineNow) R.string.photo_report_msg_processing_started
+                                            else R.string.photo_report_msg_queued_offline
+                                        ),
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            },
+                            onClose = { showPhotoCaptureScreen = false }
+                        )
+                    } else if (activeQuickCheckJobId != null) {
+                        val activeRecord = photoReports.firstOrNull { it.id == activeQuickCheckJobId }
+                        if (activeRecord == null) {
+                            activeQuickCheckJobId = null
+                        } else {
+                            PhotoReportQuickCheckScreen(
+                                record = activeRecord,
+                                onShareJpgFile = { file ->
+                                    if (!shareJpgImage(this@MainActivity, file)) {
+                                        runCatching {
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                getString(R.string.msg_share_failed),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                onClose = { activeQuickCheckJobId = null }
+                            )
+                        }
                     } else if (!hasEnteredSection) {
+                        val sectionPhotoReports = remember(photoReports, uiState.selectedSection) {
+                            photoReports.filter { it.sectionId.equals(uiState.selectedSection.id, ignoreCase = true) }
+                        }
                         OperatorSectionHomeScreen(
                             activeAccountName = uiState.activeAccountName,
                             selectedSection = uiState.selectedSection,
                             isDarkTheme = uiState.isDarkTheme,
                             isOnlineRealtime = uiState.isOnlineRealtime,
+                            photoReports = sectionPhotoReports,
                             onToggleTheme = viewModel::toggleTheme,
+                            onOpenPhotoReportCamera = { showPhotoCaptureScreen = true },
+                            onOpenLatestReadyPhotoReport = { rec -> activeQuickCheckJobId = rec.id },
                             onSelectAvailableSection = { section ->
                                 viewModel.selectOperatorSection(section)
                                 hasEnteredSection = true
                             }
                         )
                     } else {
+                        val sectionPhotoReports = remember(photoReports, uiState.selectedSection) {
+                            photoReports.filter { it.sectionId.equals(uiState.selectedSection.id, ignoreCase = true) }
+                        }
                         SoundingTangkiApp(
                             uiState = uiState,
                             viewModel = viewModel,
                             updateUiState = updateUiState,
+                            photoReports = sectionPhotoReports,
+                            onOpenPhotoReportCamera = { showPhotoCaptureScreen = true },
+                            onOpenPhotoReportQuickCheck = { rec -> activeQuickCheckJobId = rec.id },
+                            onRetryPhotoReport = { rec ->
+                                PhotoReportStore.upsertRecord(
+                                    applicationContext,
+                                    rec.copy(
+                                        status = PhotoReportJobStatus.QUEUED_OFFLINE.name,
+                                        errorMessage = ""
+                                    )
+                                )
+                                PhotoReportOcrWorker.enqueue(applicationContext, rec.id)
+                                runCatching {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        getString(R.string.quick_check_msg_requeued),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            onDeletePhotoReport = { rec ->
+                                activityScope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        PhotoReportStore.deleteRecord(applicationContext, rec.id)
+                                    }
+                                    runCatching {
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            getString(R.string.quick_check_msg_deleted),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            },
                             onSwitchSection = { hasEnteredSection = false },
                             onCheckForUpdate = { updateViewModel.checkForUpdates(isManual = true) },
                             onOpenUpdateDialog = updateViewModel::openUpdateDialog,
@@ -370,6 +525,11 @@ fun SoundingTangkiApp(
     uiState: SoundingUiState,
     viewModel: SoundingViewModel,
     updateUiState: AppUpdateUiState,
+    photoReports: List<com.example.data.photoreport.PhotoShiftReportRecord> = emptyList(),
+    onOpenPhotoReportCamera: () -> Unit = {},
+    onOpenPhotoReportQuickCheck: (com.example.data.photoreport.PhotoShiftReportRecord) -> Unit = {},
+    onRetryPhotoReport: (com.example.data.photoreport.PhotoShiftReportRecord) -> Unit = {},
+    onDeletePhotoReport: (com.example.data.photoreport.PhotoShiftReportRecord) -> Unit = {},
     onSwitchSection: () -> Unit,
     onCheckForUpdate: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
@@ -740,7 +900,37 @@ fun SoundingTangkiApp(
                                     viewModel.resetShiftDraft()
                                     showFeedback(context.getString(R.string.msg_draft_reset))
                                 },
-                                onOpenExportDraftJpg = { showExportDraftJpgSheet = true }
+                                onOpenExportDraftJpg = { showExportDraftJpgSheet = true },
+                                activeSectionId = uiState.selectedSection.id,
+                                photoReports = photoReports,
+                                onCapturePhotoReport = onOpenPhotoReportCamera,
+                                onOpenPhotoReportQuickCheck = onOpenPhotoReportQuickCheck,
+                                onSharePhotoReportJpg = { photoRecord ->
+                                    scope.launch {
+                                        val file = withContext(Dispatchers.IO) {
+                                            val existing = photoRecord.jpgPath.takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+                                            if (existing != null && existing.exists() && existing.length() > 0L) {
+                                                existing
+                                            } else {
+                                                val generated = PhotoShiftReportJpgGenerator.renderAndSave(
+                                                    context = context,
+                                                    record = photoRecord,
+                                                    showDraftWatermark = !photoRecord.isVerified
+                                                )
+                                                PhotoReportStore.upsertRecord(
+                                                    context = context,
+                                                    record = photoRecord.copy(jpgPath = generated.absolutePath)
+                                                )
+                                                generated
+                                            }
+                                        }
+                                        if (!shareJpgImage(context, file)) {
+                                            showFeedback(context.getString(R.string.msg_share_failed))
+                                        }
+                                    }
+                                },
+                                onRetryPhotoReport = onRetryPhotoReport,
+                                onDeletePhotoReport = onDeletePhotoReport
                             )
 
                             AppTab.ABOUT -> AboutScreen(

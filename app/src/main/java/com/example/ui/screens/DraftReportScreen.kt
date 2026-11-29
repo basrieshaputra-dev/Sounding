@@ -72,9 +72,12 @@ import com.example.data.model.ShiftReportDraft
 import com.example.data.model.TankGroup
 import com.example.data.model.TankShiftDraftRow
 import com.example.data.model.TransferLogItem
+import com.example.data.model.OperatorSection
+import com.example.data.photoreport.PhotoShiftReportRecord
 import com.example.ui.DateFilterOption
 import com.example.ui.FILTER_ALL
 import com.example.ui.components.DraftDetailTableSection
+import com.example.ui.components.PhotoReportDraftSection
 import com.example.ui.components.TankEditFocus
 import com.example.ui.components.TankShiftEditBottomSheet
 import com.example.ui.components.TransferRowEditDialog
@@ -130,6 +133,13 @@ fun DraftReportScreen(
     onSyncFromHistory: () -> Unit,
     onResetDraft: () -> Unit,
     onOpenExportDraftJpg: () -> Unit,
+    activeSectionId: String = "PREBLEND",
+    photoReports: List<PhotoShiftReportRecord> = emptyList(),
+    onCapturePhotoReport: () -> Unit = {},
+    onOpenPhotoReportQuickCheck: (PhotoShiftReportRecord) -> Unit = {},
+    onSharePhotoReportJpg: (PhotoShiftReportRecord) -> Unit = {},
+    onRetryPhotoReport: (PhotoShiftReportRecord) -> Unit = {},
+    onDeletePhotoReport: (PhotoShiftReportRecord) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val extras = SoundingThemeExtras.colors
@@ -237,6 +247,24 @@ fun DraftReportScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                item(key = "photo_report_drafts") {
+                    PhotoReportDraftSection(
+                        sectionLabel = OperatorSection.fromId(activeSectionId).label,
+                        records = photoReports,
+                        onOpenCamera = onCapturePhotoReport,
+                        onOpenQuickCheck = { targetId ->
+                            photoReports.firstOrNull { it.id == targetId }?.let(onOpenPhotoReportQuickCheck)
+                        },
+                        onShareJpg = onSharePhotoReportJpg,
+                        onRetry = { targetId ->
+                            photoReports.firstOrNull { it.id == targetId }?.let(onRetryPhotoReport)
+                        },
+                        onDelete = { targetId ->
+                            photoReports.firstOrNull { it.id == targetId }?.let(onDeletePhotoReport)
+                        }
+                    )
+                }
+
                 item(key = "cloud_report_monitor") {
                     CloudReportMonitorCard(
                         cloudReports = cloudShiftReports,

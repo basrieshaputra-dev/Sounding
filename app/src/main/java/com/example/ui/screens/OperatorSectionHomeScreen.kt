@@ -27,13 +27,18 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -62,6 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.OperatorSection
+import com.example.data.photoreport.PhotoReportJobStatus
+import com.example.data.photoreport.PhotoShiftReportRecord
 import com.example.ui.theme.MonoTypography
 import com.example.ui.theme.SoundingThemeExtras
 import kotlinx.coroutines.launch
@@ -72,12 +79,26 @@ fun OperatorSectionHomeScreen(
     selectedSection: OperatorSection,
     isDarkTheme: Boolean,
     isOnlineRealtime: Boolean,
+    photoReports: List<PhotoShiftReportRecord> = emptyList(),
     onToggleTheme: () -> Unit,
+    onOpenPhotoReportCamera: () -> Unit = {},
+    onOpenLatestReadyPhotoReport: (PhotoShiftReportRecord) -> Unit = {},
     onSelectAvailableSection: (OperatorSection) -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val underDevMessage = stringResource(R.string.msg_section_under_development)
+    val extras = SoundingThemeExtras.colors
+    val readyPhotoReports = remember(photoReports) {
+        photoReports.filter {
+            it.jobStatus == PhotoReportJobStatus.READY_DRAFT || it.jobStatus == PhotoReportJobStatus.VERIFIED
+        }
+    }
+    val queuedPhotoCount = remember(photoReports) {
+        photoReports.count {
+            it.jobStatus == PhotoReportJobStatus.QUEUED_OFFLINE || it.jobStatus == PhotoReportJobStatus.PROCESSING
+        }
+    }
 
     Scaffold(
         modifier = Modifier
@@ -115,23 +136,134 @@ fun OperatorSectionHomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .padding(bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = stringResource(R.string.section_home_title),
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp
+                        Button(
+                            onClick = onOpenPhotoReportCamera,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 64.dp)
+                                .testTag("home_photo_report_cta"),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = extras.sagePrimary,
+                                contentColor = extras.onSagePrimary
                             ),
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.testTag("section_home_heading")
-                        )
-                        Text(
-                            text = stringResource(R.string.section_home_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                            elevation = ButtonDefaults.buttonElevation(
+                                defaultElevation = if (extras.isDark) 0.dp else 3.dp
+                            ),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CameraAlt,
+                                contentDescription = null,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Spacer(modifier = Modifier.size(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.photo_report_home_cta),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 17.sp
+                                    ),
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = stringResource(R.string.photo_report_home_cta_sub),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = extras.onSagePrimary.copy(alpha = 0.88f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (readyPhotoReports.isNotEmpty() || queuedPhotoCount > 0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (readyPhotoReports.isNotEmpty()) {
+                                    OutlinedButton(
+                                        onClick = { onOpenLatestReadyPhotoReport(readyPhotoReports.first()) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 56.dp)
+                                            .testTag("home_photo_report_ready_button"),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.5.dp, extras.sagePrimary),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = extras.sageContainer,
+                                            contentColor = extras.onSageContainer
+                                        )
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.FactCheck,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.size(8.dp))
+                                        Text(
+                                            text = stringResource(
+                                                R.string.photo_report_home_ready_badge,
+                                                readyPhotoReports.size
+                                            ),
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                if (queuedPhotoCount > 0) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 56.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = extras.warningSurface,
+                                        border = BorderStroke(1.2.dp, extras.warningBorder)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.photo_report_home_queued_badge,
+                                                    queuedPhotoCount
+                                                ),
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = extras.warningText,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.section_home_title),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.testTag("section_home_heading")
+                            )
+                            Text(
+                                text = stringResource(R.string.section_home_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 

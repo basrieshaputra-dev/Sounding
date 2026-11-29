@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_photo_report"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_photo_report"
+        android:shortcutShortLabel="@string/shortcut_photo_report_short"
+        android:shortcutLongLabel="@string/shortcut_photo_report_long">
+        <intent
+            android:action="com.example.action.PHOTO_REPORT_CAMERA"
+            android:targetPackage="com.aistudio.soundingtangki.ixuqmt"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+</shortcuts>
