@@ -73,14 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.AppTab
-import com.example.ui.theme.AmberGold
-import com.example.ui.theme.AmberGoldBright
-import com.example.ui.theme.DarkInkCrisp
-import com.example.ui.theme.EmeraldFresh
-import com.example.ui.theme.EmeraldHeaderStart
-import com.example.ui.theme.OnEmeraldDarkInk
+import com.example.ui.theme.SoundingExtendedColors
 import com.example.ui.theme.SoundingThemeExtras
-import com.example.ui.theme.TealFresh
 
 private const val GRADIENT_SHIFT_DURATION_MS = 5200
 
@@ -167,32 +161,32 @@ private fun rememberNavGradientShiftState(
     }
 }
 
-private fun buildActiveGradientStops(isDark: Boolean): List<Color> {
-    return if (isDark) {
+private fun buildActiveGradientStops(extras: SoundingExtendedColors): List<Color> {
+    return if (extras.isDark) {
         listOf(
-            EmeraldFresh,
-            TealFresh,
-            AmberGoldBright,
-            AmberGold,
-            TealFresh,
-            EmeraldFresh
+            extras.emeraldAccent,
+            extras.tealAccent,
+            extras.headerSubtitleAccent,
+            extras.amberAccent,
+            extras.tealAccent,
+            extras.emeraldAccent
         )
     } else {
         listOf(
-            EmeraldFresh,
-            TealFresh,
-            AmberGold,
-            AmberGoldBright,
-            TealFresh,
-            EmeraldFresh
+            extras.emeraldAccent,
+            extras.tealAccent,
+            extras.amberAccent,
+            extras.headerSubtitleAccent,
+            extras.tealAccent,
+            extras.emeraldAccent
         )
     }
 }
 
 /**
  * Bottom navigation bar for E - TXT with a lightweight GPU-drawn animated gradient
- * (Emerald #10B981 -> Teal #14B8A6 -> Amber/Gold #F59E0B / #FBBF24) focused on the active tab
- * capsule, active halo, and top accent hairline. Animation state is read strictly in draw phase
+ * derived from the active accent color scheme, focused on the active tab capsule,
+ * active halo, and top accent hairline. Animation state is read strictly in draw phase
  * so switching tabs stays instantaneous with zero recomposition overhead.
  */
 @Composable
@@ -209,8 +203,8 @@ fun AnimatedGradientBottomNav(
         enabled = gradientEnabled,
         speed = display.navGradientSpeed
     )
-    val gradientColors = remember(extras.isDark) { buildActiveGradientStops(extras.isDark) }
-    val subtleDividerColors = remember(extras.isDark) {
+    val gradientColors = remember(extras) { buildActiveGradientStops(extras) }
+    val subtleDividerColors = remember(gradientColors, extras.isDark) {
         gradientColors.map { it.copy(alpha = if (extras.isDark) 0.55f else 0.42f) }
     }
 
@@ -293,7 +287,7 @@ fun AnimatedGradientNavRail(
         enabled = gradientEnabled,
         speed = display.navGradientSpeed
     )
-    val gradientColors = remember(extras.isDark) { buildActiveGradientStops(extras.isDark) }
+    val gradientColors = remember(extras) { buildActiveGradientStops(extras) }
 
     Surface(
         modifier = modifier
@@ -362,7 +356,11 @@ private fun AnimatedGradientNavItem(
         val alpha = if (extras.isDark) 0.45f else 0.40f
         gradientColors.map { it.copy(alpha = alpha) }
     }
-    val activeLabelColor = if (extras.isDark) DarkInkCrisp else EmeraldHeaderStart
+    val activeLabelColor = if (extras.isDark) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        extras.navSelectedIcon
+    }
     val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Column(
@@ -467,7 +465,7 @@ private fun AnimatedGradientNavItem(
         ) {
             val iconTint = when {
                 !isSelected -> inactiveColor
-                gradientEnabled -> OnEmeraldDarkInk
+                gradientEnabled -> extras.onAmberAccent
                 else -> extras.onSagePrimary
             }
             val iconVector = if (isSelected) spec.selectedIcon else spec.unselectedIcon
@@ -476,8 +474,8 @@ private fun AnimatedGradientNavItem(
                 BadgedBox(
                     badge = {
                         Badge(
-                            containerColor = if (isSelected) EmeraldHeaderStart else extras.sagePrimary,
-                            contentColor = if (isSelected) AmberGoldBright else extras.onSagePrimary
+                            containerColor = if (isSelected) extras.headerGradientStart else extras.sagePrimary,
+                            contentColor = if (isSelected) extras.headerSubtitleAccent else extras.onSagePrimary
                         ) {
                             Text(
                                 text = badgeCount.toString(),

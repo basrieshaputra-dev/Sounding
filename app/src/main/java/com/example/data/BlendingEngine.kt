@@ -55,6 +55,7 @@ sealed interface PearsonSquareResult {
 object BlendingEngine {
     const val DEFAULT_IV_RPO = 52.0
     const val DEFAULT_IV_RPS = 34.5
+    const val DEFAULT_SHORTENING_SPEC_ID = "sh_36_39"
     private const val EPSILON = 1e-6
 
     /**
@@ -84,6 +85,10 @@ object BlendingEngine {
         ShorteningSpec("sh_48_52", "Shortening 48 - 52", "48 - 52°C", 35.0, 65.0, 40.00, 41.00),
         ShorteningSpec("sh_50_52", "Shortening 50 - 52", "50 - 52°C", 35.0, 65.0, 40.00, 41.00)
     )
+
+    val defaultShorteningSpec: ShorteningSpec
+        get() = SHORTENING_SPECS.firstOrNull { it.id == DEFAULT_SHORTENING_SPEC_ID }
+            ?: SHORTENING_SPECS.first()
 
     fun parseDecimal(raw: String): Double? {
         return try {

@@ -43,7 +43,17 @@ class ShiftDraftPreferences(context: Context) {
         }.onFailure { err ->
             Log.w(TAG, "Failed parsing cached ShiftReportDraft from earlier APK; resetting draft safely", err)
             clearDraft()
-        }.getOrNull()
+        }.getOrNull() ?: return null
+
+        val migrated = prefs?.getBoolean(KEY_MANUAL_IDENTITY_MIGRATED_V1, false) ?: true
+        if (!migrated) {
+            val cleaned = parsed.copy(dateLabel = "", operatorName = "")
+            saveDraft(cleaned)
+            runCatching {
+                prefs?.edit()?.putBoolean(KEY_MANUAL_IDENTITY_MIGRATED_V1, true)?.apply()
+            }
+            return cleaned
+        }
 
         return parsed
     }
@@ -53,6 +63,7 @@ class ShiftDraftPreferences(context: Context) {
             val json = adapter?.toJson(draft) ?: return
             prefs?.edit()
                 ?.putString(KEY_SHIFT_DRAFT_JSON, json)
+                ?.putBoolean(KEY_MANUAL_IDENTITY_MIGRATED_V1, true)
                 ?.apply()
         }.onFailure { err ->
             Log.w(TAG, "Failed saving ShiftReportDraft locally", err)
@@ -73,5 +84,6 @@ class ShiftDraftPreferences(context: Context) {
         private const val TAG = "ShiftDraftPreferences"
         private const val PREFS_NAME = "sounding_shift_draft_prefs"
         private const val KEY_SHIFT_DRAFT_JSON = "shift_report_draft_v1"
+        private const val KEY_MANUAL_IDENTITY_MIGRATED_V1 = "draft_manual_identity_migrated_v1"
     }
 }

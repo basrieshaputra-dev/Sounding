@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -34,11 +35,16 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,8 +54,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,13 +68,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.TimeZone
+import kotlinx.coroutines.delay
 import com.example.R
 import com.example.data.firebase.ShiftReportCloudDoc
 import com.example.data.local.SoundingLogEntity
+import com.example.data.model.CalibrationDataset
+import com.example.data.model.DraftShiftOption
 import com.example.data.model.DraftSubTab
 import com.example.data.model.ShiftDraftEngine
 import com.example.data.model.ShiftReportDraft
@@ -113,6 +130,8 @@ fun DraftReportScreen(
     draft: ShiftReportDraft,
     historyLogs: List<SoundingLogEntity>,
     tankCapacitiesTon: Map<String, Int> = emptyMap(),
+    calibrationDataset: CalibrationDataset? = null,
+    availableProducts: List<String> = emptyList(),
     cloudShiftReports: List<ShiftReportCloudDoc> = emptyList(),
     availableDraftDates: List<DateFilterOption> = emptyList(),
     availableDraftAccounts: List<String> = emptyList(),
@@ -126,6 +145,7 @@ fun DraftReportScreen(
     onSaveDraftToCloud: () -> Unit = {},
     onDateChanged: (String) -> Unit,
     onOperatorChanged: (String) -> Unit,
+    onShiftChanged: (String) -> Unit = {},
     onNbChanged: (String) -> Unit,
     onUpdateTankRow: (TankShiftDraftRow) -> Unit,
     onSaveTransferRow: (id: Long?, jam: String, keterangan: String, qtyKg: String) -> Unit,
@@ -147,6 +167,32 @@ fun DraftReportScreen(
     var editingTankTarget by remember { mutableStateOf<Pair<TankShiftDraftRow, TankEditFocus>?>(null) }
     var editingTransferDialog by remember { mutableStateOf<Pair<Boolean, TransferLogItem?>>(false to null) }
     var showResetConfirm by remember { mutableStateOf(false) }
+
+    var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val editDeadlineMs = remember(draft.editDeadlineEpochMs, draft.dateLabel, draft.shiftName) {
+        ShiftDraftEngine.resolveEditDeadlineEpochMs(draft)
+    }
+    LaunchedEffect(editDeadlineMs) {
+        nowEpochMs = System.currentTimeMillis()
+        if (editDeadlineMs > 0L) {
+            while (true) {
+                val remainingMs = editDeadlineMs - System.currentTimeMillis()
+                if (remainingMs <= 0L) {
+                    nowEpochMs = System.currentTimeMillis()
+                    break
+                }
+                delay(minOf(remainingMs + 500L, 15_000L))
+                nowEpochMs = System.currentTimeMillis()
+            }
+        }
+    }
+    val isEditLocked = editDeadlineMs > 0L && nowEpochMs > editDeadlineMs
+    LaunchedEffect(isEditLocked) {
+        if (isEditLocked) {
+            editingTankTarget = null
+            editingTransferDialog = false to null
+        }
+    }
 
     val resolvedCapacities = remember(tankCapacitiesTon) {
         if (tankCapacitiesTon.isEmpty()) DEFAULT_TANK_CAPACITIES_TON
@@ -170,8 +216,11 @@ fun DraftReportScreen(
             ReportIdentityStickyHeader(
                 draft = draft,
                 isViewingCloudReport = isViewingCloudReport,
+                isEditLocked = isEditLocked,
+                editDeadlineMs = editDeadlineMs,
                 onDateChanged = onDateChanged,
                 onOperatorChanged = onOperatorChanged,
+                onShiftChanged = onShiftChanged,
                 onSyncFromHistory = onSyncFromHistory,
                 onSaveToCloud = onSaveDraftToCloud,
                 onReturnToActiveDraft = onReturnToActiveDraft,
@@ -284,22 +333,39 @@ fun DraftReportScreen(
                             StokAwalCard(
                                 rows = draft.tankRows,
                                 capacitiesTon = resolvedCapacities,
+                                isEditLocked = isEditLocked,
                                 onEditTank = { row ->
-                                    editingTankTarget = row to TankEditFocus.S_AWAL
+                                    if (!isEditLocked) {
+                                        editingTankTarget = row to TankEditFocus.S_AWAL
+                                    }
                                 }
                             )
                         }
                         item(key = "transfers") {
                             DraftTransferCard(
                                 transfers = draft.transfers,
-                                onAdd = { editingTransferDialog = true to null },
-                                onEdit = { item -> editingTransferDialog = true to item },
-                                onDelete = onDeleteTransferRow
+                                isEditLocked = isEditLocked,
+                                onAdd = {
+                                    if (!isEditLocked) {
+                                        editingTransferDialog = true to null
+                                    }
+                                },
+                                onEdit = { item ->
+                                    if (!isEditLocked) {
+                                        editingTransferDialog = true to item
+                                    }
+                                },
+                                onDelete = { id ->
+                                    if (!isEditLocked) {
+                                        onDeleteTransferRow(id)
+                                    }
+                                }
                             )
                         }
                         item(key = "nb_note") {
                             DraftNbCard(
                                 nbNote = draft.nbNote,
+                                isEditLocked = isEditLocked,
                                 onNbChanged = onNbChanged
                             )
                         }
@@ -307,8 +373,11 @@ fun DraftReportScreen(
                             StokAkhirCard(
                                 rows = draft.tankRows,
                                 capacitiesTon = resolvedCapacities,
+                                isEditLocked = isEditLocked,
                                 onEditTank = { row ->
-                                    editingTankTarget = row to TankEditFocus.S_AKHIR
+                                    if (!isEditLocked) {
+                                        editingTankTarget = row to TankEditFocus.S_AKHIR
+                                    }
                                 }
                             )
                         }
@@ -319,7 +388,9 @@ fun DraftReportScreen(
                             DraftDetailTableSection(
                                 rows = draft.tankRows,
                                 onEditTank = { row, focus ->
-                                    editingTankTarget = row to focus
+                                    if (!isEditLocked) {
+                                        editingTankTarget = row to focus
+                                    }
                                 }
                             )
                         }
@@ -361,25 +432,29 @@ fun DraftReportScreen(
     }
 
     // Tank S. Awal / S. Akhir / Detail Editor Sheet
-    editingTankTarget?.let { (targetRow, focus) ->
-        val freshRow = draft.tankRows.firstOrNull { it.tankId == targetRow.tankId } ?: targetRow
-        val tankLogs = remember(historyLogs, freshRow.tankId) {
-            historyLogs.filter { it.tankId == freshRow.tankId }
+    if (!isEditLocked) {
+        editingTankTarget?.let { (targetRow, focus) ->
+            val freshRow = draft.tankRows.firstOrNull { it.tankId == targetRow.tankId } ?: targetRow
+            val tankLogs = remember(historyLogs, freshRow.tankId) {
+                historyLogs.filter { it.tankId == freshRow.tankId }
+            }
+            TankShiftEditBottomSheet(
+                row = freshRow,
+                initialFocus = focus,
+                tankHistoryLogs = tankLogs,
+                calibrationDataset = calibrationDataset,
+                availableProducts = availableProducts,
+                onSave = { updated ->
+                    onUpdateTankRow(updated)
+                    editingTankTarget = null
+                },
+                onDismiss = { editingTankTarget = null }
+            )
         }
-        TankShiftEditBottomSheet(
-            row = freshRow,
-            initialFocus = focus,
-            tankHistoryLogs = tankLogs,
-            onSave = { updated ->
-                onUpdateTankRow(updated)
-                editingTankTarget = null
-            },
-            onDismiss = { editingTankTarget = null }
-        )
     }
 
     // Transfer Add / Edit Dialog
-    if (editingTransferDialog.first) {
+    if (!isEditLocked && editingTransferDialog.first) {
         TransferRowEditDialog(
             initialItem = editingTransferDialog.second,
             onSave = { jam, ket, qty ->
@@ -418,12 +493,16 @@ fun DraftReportScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReportIdentityStickyHeader(
     draft: ShiftReportDraft,
     isViewingCloudReport: Boolean,
+    isEditLocked: Boolean,
+    editDeadlineMs: Long,
     onDateChanged: (String) -> Unit,
     onOperatorChanged: (String) -> Unit,
+    onShiftChanged: (String) -> Unit,
     onSyncFromHistory: () -> Unit,
     onSaveToCloud: () -> Unit,
     onReturnToActiveDraft: () -> Unit,
@@ -431,6 +510,13 @@ private fun ReportIdentityStickyHeader(
     onExportJpg: () -> Unit
 ) {
     val extras = SoundingThemeExtras.colors
+    var showDatePicker by remember { mutableStateOf(false) }
+    val activeShift = remember(draft.shiftName) { DraftShiftOption.fromRaw(draft.shiftName) }
+    LaunchedEffect(isEditLocked) {
+        if (isEditLocked) {
+            showDatePicker = false
+        }
+    }
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = MaterialTheme.colorScheme.onSurface,
         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -530,24 +616,31 @@ private fun ReportIdentityStickyHeader(
                 ) {
                     TextButton(
                         onClick = onSyncFromHistory,
+                        enabled = !isEditLocked,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.testTag("draft_sync_history_button")
                     ) {
+                        val actionTint = if (isEditLocked) {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        } else {
+                            extras.sagePrimary
+                        }
                         Icon(
                             imageVector = Icons.Filled.Sync,
                             contentDescription = stringResource(R.string.cd_sync_history),
                             modifier = Modifier.size(15.dp),
-                            tint = extras.sagePrimary
+                            tint = actionTint
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = stringResource(R.string.draft_action_sync_history),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = extras.sagePrimary
+                            color = actionTint
                         )
                     }
                     IconButton(
                         onClick = onSaveToCloud,
+                        enabled = !isEditLocked,
                         modifier = Modifier
                             .size(38.dp)
                             .testTag("draft_save_cloud_button")
@@ -555,7 +648,11 @@ private fun ReportIdentityStickyHeader(
                         Icon(
                             imageVector = Icons.Filled.CloudUpload,
                             contentDescription = stringResource(R.string.draft_action_save_cloud),
-                            tint = extras.sagePrimary,
+                            tint = if (isEditLocked) {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            } else {
+                                extras.sagePrimary
+                            },
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -588,37 +685,356 @@ private fun ReportIdentityStickyHeader(
                 }
             }
 
-            // Hari & Tanggal + Operator side by side
+            // Hari & Tanggal (DatePicker trigger) + Operator (manual input) side by side
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = draft.dateLabel,
-                    onValueChange = onDateChanged,
-                    modifier = Modifier
-                        .weight(1.1f)
-                        .testTag("draft_date_input"),
-                    colors = fieldColors,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                    label = { Text(stringResource(R.string.label_report_date), style = MaterialTheme.typography.labelSmall) },
-                    shape = RoundedCornerShape(14.dp)
-                )
+                val pickDateCd = stringResource(R.string.cd_draft_pick_date)
+                Box(modifier = Modifier.weight(1.1f)) {
+                    OutlinedTextField(
+                        value = draft.dateLabel,
+                        onValueChange = {},
+                        readOnly = true,
+                        enabled = !isEditLocked,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = fieldColors,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        label = {
+                            Text(
+                                text = stringResource(R.string.label_report_date),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.draft_placeholder_date),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.CalendarToday,
+                                contentDescription = null,
+                                tint = if (isEditLocked) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                } else {
+                                    extras.interactiveAccent
+                                },
+                                modifier = Modifier.size(17.dp)
+                            )
+                        },
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(enabled = !isEditLocked, role = Role.Button) {
+                                if (!isEditLocked) showDatePicker = true
+                            }
+                            .semantics { contentDescription = pickDateCd }
+                            .testTag("draft_date_input")
+                    )
+                }
                 OutlinedTextField(
                     value = draft.operatorName,
                     onValueChange = onOperatorChanged,
+                    enabled = !isEditLocked,
+                    readOnly = isEditLocked,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("draft_operator_input"),
                     colors = fieldColors,
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                    label = { Text(stringResource(R.string.draft_label_operator), style = MaterialTheme.typography.labelSmall) },
-                    placeholder = { Text(stringResource(R.string.draft_placeholder_operator), style = MaterialTheme.typography.labelSmall) },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.draft_label_operator),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.draft_placeholder_operator),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     shape = RoundedCornerShape(14.dp)
                 )
             }
+
+            // Pilihan Shift (Pagi, Sore, Malam, D, N) + Status Masa Berlaku Edit
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.draft_label_shift),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (activeShift != null) {
+                        Text(
+                            text = "${activeShift.formattedTimeRange} • ${activeShift.durationHours} jam",
+                            style = MonoTypography.badge.copy(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = if (isEditLocked) extras.amberTextReadable else extras.sagePrimary
+                        )
+                    }
+                }
+
+                val shiftWeights = remember {
+                    mapOf(
+                        DraftShiftOption.PAGI to 1.15f,
+                        DraftShiftOption.SORE to 1.05f,
+                        DraftShiftOption.MALAM to 1.25f,
+                        DraftShiftOption.D to 0.75f,
+                        DraftShiftOption.N to 0.75f
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("draft_shift_row"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    DraftShiftOption.entries.forEach { option ->
+                        val isSelected = activeShift == option
+                        val shiftCd = stringResource(R.string.cd_draft_select_shift, option.label)
+                        val chipWeight = shiftWeights[option] ?: 1f
+                        val chipBg = when {
+                            isSelected && isEditLocked -> extras.sagePrimary.copy(alpha = 0.55f)
+                            isSelected -> extras.sagePrimary
+                            else -> extras.innerContainer
+                        }
+                        val chipTextColor = when {
+                            isSelected -> extras.onSagePrimary
+                            isEditLocked -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        val chipBorder = when {
+                            isSelected -> null
+                            isEditLocked -> BorderStroke(1.dp, extras.cardBorder.copy(alpha = 0.5f))
+                            else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
+                        }
+
+                        Surface(
+                            modifier = Modifier
+                                .weight(chipWeight)
+                                .heightIn(min = 38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .clickable(
+                                    enabled = !isEditLocked,
+                                    role = Role.RadioButton
+                                ) {
+                                    if (!isEditLocked) {
+                                        onShiftChanged(option.label)
+                                    }
+                                }
+                                .semantics {
+                                    contentDescription = shiftCd
+                                    selected = isSelected
+                                }
+                                .testTag("draft_shift_chip_${option.id.lowercase()}"),
+                            shape = RoundedCornerShape(11.dp),
+                            color = chipBg,
+                            border = chipBorder
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                    ),
+                                    color = chipTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                when {
+                    isEditLocked -> {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("draft_edit_locked_banner"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = extras.warningSurface,
+                            border = BorderStroke(1.dp, extras.warningBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Lock,
+                                    contentDescription = null,
+                                    tint = extras.warningBorder,
+                                    modifier = Modifier
+                                        .padding(top = 1.dp)
+                                        .size(16.dp)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.draft_edit_locked_title,
+                                            activeShift?.label ?: draft.shiftName.ifBlank { "-" }
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = extras.amberTextReadable
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.draft_edit_locked_desc,
+                                            activeShift?.durationHours ?: 8,
+                                            SoundingFormatters.formatDisplayDateTime(editDeadlineMs)
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    activeShift != null && editDeadlineMs > 0L -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("draft_shift_window_info"),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Schedule,
+                                contentDescription = null,
+                                tint = extras.sagePrimary,
+                                modifier = Modifier
+                                    .padding(top = 1.dp)
+                                    .size(14.dp)
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.draft_shift_window_active,
+                                    activeShift.durationHours,
+                                    SoundingFormatters.formatDisplayDateTime(editDeadlineMs)
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    activeShift != null -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("draft_shift_window_wait_date"),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(top = 1.dp)
+                                    .size(14.dp)
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.draft_shift_window_wait_date,
+                                    activeShift.durationHours,
+                                    activeShift.formattedTimeRange
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDatePicker && !isEditLocked) {
+        val initialUtcMillis = remember(draft.dateLabel) {
+            SoundingFormatters.parseReportDateToUtcMillis(draft.dateLabel)
+                ?: SoundingFormatters.todayLocalAsUtcMidnightMillis()
+        }
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialUtcMillis
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val selectedMillis = datePickerState.selectedDateMillis
+                        if (selectedMillis != null) {
+                            val formatted = SoundingFormatters.formatReportDate(
+                                epochMs = selectedMillis,
+                                timeZone = TimeZone.getTimeZone("UTC")
+                            )
+                            onDateChanged(formatted)
+                        }
+                        showDatePicker = false
+                    },
+                    modifier = Modifier.testTag("draft_date_picker_confirm")
+                ) {
+                    Text(
+                        text = stringResource(R.string.draft_date_picker_confirm),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDatePicker = false },
+                    modifier = Modifier.testTag("draft_date_picker_cancel")
+                ) {
+                    Text(text = stringResource(R.string.dialog_cancel))
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 }
@@ -645,6 +1061,7 @@ private fun parseTankStockKg(rawQty: String): Long? {
 private fun StokAwalCard(
     rows: List<TankShiftDraftRow>,
     capacitiesTon: Map<String, Int>,
+    isEditLocked: Boolean = false,
     onEditTank: (TankShiftDraftRow) -> Unit
 ) {
     val extras = SoundingThemeExtras.colors
@@ -715,6 +1132,7 @@ private fun StokAwalCard(
                             capacityTon = capacitiesTon[left.tankId] ?: 30,
                             showProductLabel = left.oilType.isNotBlank(),
                             testTag = "draft_awal_${left.tankId}",
+                            enabled = !isEditLocked,
                             onClick = { onEditTank(left) },
                             modifier = Modifier.weight(1f)
                         )
@@ -728,6 +1146,7 @@ private fun StokAwalCard(
                             capacityTon = capacitiesTon[right.tankId] ?: 60,
                             showProductLabel = right.oilType.isNotBlank(),
                             testTag = "draft_awal_${right.tankId}",
+                            enabled = !isEditLocked,
                             onClick = { onEditTank(right) },
                             modifier = Modifier.weight(1f)
                         )
@@ -789,6 +1208,7 @@ private fun FieldTankStockCell(
     capacityTon: Int,
     showProductLabel: Boolean,
     testTag: String,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -837,7 +1257,7 @@ private fun FieldTankStockCell(
         modifier = modifier
             .heightIn(min = 68.dp)
             .clip(FieldTankCellShape)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .testTag(testTag),
         shape = FieldTankCellShape,
         color = containerColor,
@@ -941,6 +1361,7 @@ private fun FieldTankStockCell(
 @Composable
 private fun DraftTransferCard(
     transfers: List<TransferLogItem>,
+    isEditLocked: Boolean = false,
     onAdd: () -> Unit,
     onEdit: (TransferLogItem) -> Unit,
     onDelete: (Long) -> Unit
@@ -975,12 +1396,20 @@ private fun DraftTransferCard(
                 )
                 OutlinedButton(
                     onClick = onAdd,
+                    enabled = !isEditLocked,
                     modifier = Modifier
                         .heightIn(min = 44.dp)
                         .testTag("draft_add_transfer_button"),
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    border = BorderStroke(1.dp, extras.sagePrimary.copy(alpha = 0.65f)),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isEditLocked) {
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                        } else {
+                            extras.sagePrimary.copy(alpha = 0.65f)
+                        }
+                    ),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = extras.sagePrimary)
                 ) {
                     Icon(imageVector = Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1057,23 +1486,33 @@ private fun DraftTransferCard(
                             }
                             IconButton(
                                 onClick = { onEdit(tf) },
+                                enabled = !isEditLocked,
                                 modifier = Modifier.testTag("draft_tf_edit_$idx")
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Edit,
                                     contentDescription = stringResource(R.string.cd_edit_item),
-                                    tint = extras.sagePrimary,
+                                    tint = if (isEditLocked) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                    } else {
+                                        extras.sagePrimary
+                                    },
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                             IconButton(
                                 onClick = { onDelete(tf.id) },
+                                enabled = !isEditLocked,
                                 modifier = Modifier.testTag("draft_tf_delete_$idx")
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.DeleteOutline,
                                     contentDescription = stringResource(R.string.cd_delete_item),
-                                    tint = MaterialTheme.colorScheme.error,
+                                    tint = if (isEditLocked) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    },
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1088,6 +1527,7 @@ private fun DraftTransferCard(
 @Composable
 private fun DraftNbCard(
     nbNote: String,
+    isEditLocked: Boolean = false,
     onNbChanged: (String) -> Unit
 ) {
     val extras = SoundingThemeExtras.colors
@@ -1114,6 +1554,8 @@ private fun DraftNbCard(
             OutlinedTextField(
                 value = nbNote,
                 onValueChange = onNbChanged,
+                enabled = !isEditLocked,
+                readOnly = isEditLocked,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("draft_nb_input"),
@@ -1141,6 +1583,7 @@ private fun DraftNbCard(
 private fun StokAkhirCard(
     rows: List<TankShiftDraftRow>,
     capacitiesTon: Map<String, Int>,
+    isEditLocked: Boolean = false,
     onEditTank: (TankShiftDraftRow) -> Unit
 ) {
     val extras = SoundingThemeExtras.colors
@@ -1211,6 +1654,7 @@ private fun StokAkhirCard(
                             capacityTon = capacitiesTon[left.tankId] ?: 30,
                             showProductLabel = true,
                             testTag = "draft_akhir_${left.tankId}",
+                            enabled = !isEditLocked,
                             onClick = { onEditTank(left) },
                             modifier = Modifier.weight(1f)
                         )
@@ -1224,6 +1668,7 @@ private fun StokAkhirCard(
                             capacityTon = capacitiesTon[right.tankId] ?: 60,
                             showProductLabel = true,
                             testTag = "draft_akhir_${right.tankId}",
+                            enabled = !isEditLocked,
                             onClick = { onEditTank(right) },
                             modifier = Modifier.weight(1f)
                         )

@@ -44,6 +44,10 @@ object SoundingFormatters {
         return String.format(Locale.US, "%.${decimals}f", value)
     }
 
+    fun formatVcf(vcf: Double): String {
+        return formatFixed(vcf, 7).trimEnd('0').trimEnd('.')
+    }
+
     fun formatTon(tonValue: Double): String {
         return formatFixed(tonValue, 1)
     }
@@ -109,6 +113,43 @@ object SoundingFormatters {
         return "$dayName, $dayOfMonth $monthName $year"
     }
 
+    fun todayLocalAsUtcMidnightMillis(
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Long {
+        val local = java.util.Calendar.getInstance(timeZone)
+        val utc = java.util.Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(
+                local.get(java.util.Calendar.YEAR),
+                local.get(java.util.Calendar.MONTH),
+                local.get(java.util.Calendar.DAY_OF_MONTH),
+                0,
+                0,
+                0
+            )
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        return utc.timeInMillis
+    }
+
+    fun parseReportDateToUtcMillis(dateLabel: String): Long? {
+        val cleaned = dateLabel.trim()
+        if (cleaned.isEmpty()) return null
+        val afterComma = cleaned.substringAfter(',', cleaned).trim()
+        val parts = afterComma.split(Regex("\\s+"))
+        if (parts.size < 3) return null
+        val day = parts[0].toIntOrNull()?.takeIf { it in 1..31 } ?: return null
+        val monthIdx = shortMonthsId.indexOfFirst { it.equals(parts[1], ignoreCase = true) }
+        if (monthIdx < 0) return null
+        val year = parts[2].toIntOrNull()?.takeIf { it in 1970..2100 } ?: return null
+        val utc = java.util.Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(year, monthIdx, day, 0, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        return utc.timeInMillis
+    }
+
     fun formatTimeRange(
         earliestEpochMs: Long?,
         latestEpochMs: Long?,
@@ -135,7 +176,7 @@ object SoundingFormatters {
         val productLabel = CalibrationEngine.normalizeProductName(calc.product)
         if (calc.isManualKg) {
             val desc = formatProductAndNote(productLabel, calc.note)
-            return "${calc.tankId} | $desc | Input Manual | Stok: ${calc.stockKg} kg (${formatTon(calc.stockTon)} Ton)"
+            return "${calc.tankId} | $desc | Input Manual | Stok: ${formatIndonesianInteger(calc.stockKg)} kg (${formatTon(calc.stockTon)} Ton)"
         }
         return buildString {
             append(calc.tankId)
@@ -143,14 +184,14 @@ object SoundingFormatters {
             append(productLabel)
             append(" | Sounding: ")
             append(formatCompact(calc.sounding))
-            append(" cm | High: ")
-            append(formatFixed(calc.highLevel, 2))
+            append(" cm | Total M.U: ")
+            append(formatFixed(calc.highLevel, 1))
             append(" cm | Suhu: ")
             append(formatCompact(calc.temp))
             append("°C | Vol: ")
-            append(formatFixed(calc.totalVol, 1))
+            append(formatIndonesianInteger(calc.totalVol.toLong()))
             append(" L | Stok: ")
-            append(calc.stockKg)
+            append(formatIndonesianInteger(calc.stockKg))
             append(" kg (")
             append(formatTon(calc.stockTon))
             append(" Ton)")
@@ -169,7 +210,7 @@ object SoundingFormatters {
         }
         if (log.isManualKg) {
             val desc = formatProductAndNote(productLabel, log.note)
-            return "${log.tankId} | $desc | Input Manual | Stok: ${log.stockKg} kg (${formatTon(log.stockKg / 1000.0)} Ton) | $timeStamp"
+            return "${log.tankId} | $desc | Input Manual | Stok: ${formatIndonesianInteger(log.stockKg)} kg (${formatTon(log.stockKg / 1000.0)} Ton) | $timeStamp"
         }
         return buildString {
             append(log.tankId)
@@ -177,14 +218,14 @@ object SoundingFormatters {
             append(productLabel)
             append(" | Sounding: ")
             append(formatCompact(log.sounding))
-            append(" cm | High: ")
-            append(formatFixed(log.highLevel, 2))
+            append(" cm | Total M.U: ")
+            append(formatFixed(log.highLevel, 1))
             append(" cm | Suhu: ")
             append(formatCompact(log.temp))
             append("°C | Vol: ")
-            append(formatFixed(log.totalVol, 1))
+            append(formatIndonesianInteger(log.totalVol.toLong()))
             append(" L | Stok: ")
-            append(log.stockKg)
+            append(formatIndonesianInteger(log.stockKg))
             append(" kg (")
             append(formatTon(log.stockKg / 1000.0))
             append(" Ton) | ")

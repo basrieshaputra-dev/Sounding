@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 const val FILTER_ALL = "ALL"
 
@@ -110,8 +111,10 @@ private data class CalculatorInputState(
     val selectedTankIndex: Int = 0,
     val selectedProduct: String = "",
     val soundingInput: String = "",
+    val bottomSoundingInput: String = "",
     val tempInput: String = "",
     val diagramStockKgInput: String? = null,
+    val manualStockOverrideKg: Long? = null,
     val manualKgInput: String = "",
     val manualNoteInput: String = ""
 )
@@ -154,8 +157,10 @@ data class SoundingUiState(
     val favoriteProducts: Set<String> = emptySet(),
     val selectedProduct: String = "",
     val soundingInput: String = "",
+    val bottomSoundingInput: String = "",
     val tempInput: String = "",
     val diagramStockKgInput: String? = null,
+    val manualStockOverrideKg: Long? = null,
     val manualKgInput: String = "",
     val manualNoteInput: String = "",
     val lastOperatorName: String = "",
@@ -201,6 +206,7 @@ data class SoundingUiState(
 ) {
     val totalRecordedTon: Double get() = totalRecordedKg / 1000.0
     val isManualTankSelected: Boolean get() = selectedTank?.isManualKg == true
+    val supportsBottomZeroMode: Boolean get() = CalibrationEngine.supportsBottomZeroMode(selectedTank?.id)
     val isOperatorLoggedIn: Boolean get() = isSessionLoggedIn && activeAccountName.isNotBlank()
 }
 
@@ -227,6 +233,8 @@ class SoundingViewModel(
     }
 
     private val datasetFlow = MutableStateFlow<CalibrationDataset?>(null)
+
+    fun currentCalibrationDataset(): CalibrationDataset? = datasetFlow.value
     private val inputState = MutableStateFlow(CalculatorInputState())
     private val filterState = MutableStateFlow(FilterState())
     private val cloudErrorFlow = MutableStateFlow<String?>(null)
@@ -599,17 +607,24 @@ class SoundingViewModel(
                     }
                 }
                 else -> {
-                    val soundingVal = CalibrationEngine.parseDecimalInput(input.soundingInput)
                     val tempVal = CalibrationEngine.parseDecimalInput(input.tempInput)
-                        ?: tank.tRef.takeIf { it > 0.0 }
-                        ?: 30.0
-                    if (soundingVal != null && product.isNotEmpty()) {
+                    val useBottomZero = CalibrationEngine.supportsBottomZeroMode(tank.id) &&
+                        input.bottomSoundingInput.isNotBlank()
+                    val soundingVal = if (useBottomZero) {
+                        CalibrationEngine.parseDecimalInput(input.bottomSoundingInput)
+                    } else {
+                        CalibrationEngine.parseDecimalInput(input.soundingInput)
+                    }
+                    if (soundingVal != null && tempVal != null && product.isNotEmpty()) {
                         CalibrationEngine.calculate(
                             dataset = dataset,
                             tank = tank,
                             product = product,
                             sounding = soundingVal,
-                            temp = tempVal
+                            temp = tempVal,
+                            tableLevelOverride = if (useBottomZero) 0.0 else null,
+                            isBottomZeroMode = useBottomZero,
+                            manualStockOverrideKg = input.manualStockOverrideKg
                         )
                     } else {
                         null
@@ -630,8 +645,10 @@ class SoundingViewModel(
                 favoriteProducts = favorites,
                 selectedProduct = product,
                 soundingInput = input.soundingInput,
+                bottomSoundingInput = input.bottomSoundingInput,
                 tempInput = input.tempInput,
                 diagramStockKgInput = input.diagramStockKgInput,
+                manualStockOverrideKg = input.manualStockOverrideKg,
                 manualKgInput = input.manualKgInput,
                 manualNoteInput = input.manualNoteInput,
                 lastOperatorName = effectiveOperator,
@@ -934,16 +951,6 @@ class SoundingViewModel(
         lastOperatorFlow.value = updatedSession.activeAccountName
         productPreferences.saveLastOperator(updatedSession.activeAccountName)
 
-        if (!filterState.value.isViewingCloudReport) {
-            val currentDraft = uiState.value.shiftDraft
-            val nextDraft = currentDraft.copy(
-                operatorName = updatedSession.activeAccountName
-            )
-            draftFlow.value = nextDraft
-            viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
-                runCatching { shiftDraftPreferences.saveDraft(nextDraft) }
-            }
-        }
         if (cloudRepository.currentUserUid() != null && networkMonitor.isCurrentlyOnline()) {
             viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
                 syncDeviceLicenseWithCloud()
@@ -1441,16 +1448,6 @@ class SoundingViewModel(
 
         val effectiveHash = updatedSession.findVerifiedAccount(clean)?.passwordHash ?: passwordHash
 
-        if (!filterState.value.isViewingCloudReport) {
-            val currentDraft = uiState.value.shiftDraft
-            val nextDraft = currentDraft.copy(
-                operatorName = updatedSession.activeAccountName
-            )
-            draftFlow.value = nextDraft
-            viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
-                runCatching { shiftDraftPreferences.saveDraft(nextDraft) }
-            }
-        }
         if (cloudRepository.currentUserUid() != null && networkMonitor.isCurrentlyOnline()) {
             viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
                 if (effectiveHash.isNotBlank()) {
@@ -1530,7 +1527,12 @@ class SoundingViewModel(
 
     fun saveDraftToCloudNow(onResult: (Boolean) -> Unit = {}) {
         val now = System.currentTimeMillis()
-        val draft = uiState.value.shiftDraft.copy(
+        val currentDraft = uiState.value.shiftDraft
+        if (ShiftDraftEngine.isDraftEditLocked(currentDraft, nowEpochMs = now)) {
+            onResult(false)
+            return
+        }
+        val draft = currentDraft.copy(
             timeLabel = SoundingFormatters.formatLocalTime(now)
         )
         val activeAccount = operatorSessionFlow.value.activeAccountName.ifBlank { lastOperatorFlow.value }
@@ -1673,6 +1675,9 @@ class SoundingViewModel(
     private fun updateAndPersistDraft(transform: (ShiftReportDraft) -> ShiftReportDraft) {
         val now = System.currentTimeMillis()
         val base = uiState.value.shiftDraft
+        if (ShiftDraftEngine.isDraftEditLocked(base, nowEpochMs = now)) {
+            return
+        }
         val updated = transform(base).copy(
             timeLabel = SoundingFormatters.formatLocalTime(now)
         )
@@ -1714,12 +1719,39 @@ class SoundingViewModel(
     }
 
     fun updateDraftDate(dateLabel: String) {
-        updateAndPersistDraft { it.copy(dateLabel = dateLabel) }
+        updateAndPersistDraft { current ->
+            val (startMs, deadlineMs) = ShiftDraftEngine.computeShiftWindow(
+                dateLabel = dateLabel,
+                shiftName = current.shiftName
+            )
+            current.copy(
+                dateLabel = dateLabel,
+                shiftStartEpochMs = startMs,
+                editDeadlineEpochMs = deadlineMs
+            )
+        }
+    }
+
+    fun updateDraftShift(shiftName: String) {
+        updateAndPersistDraft { current ->
+            val (startMs, deadlineMs) = ShiftDraftEngine.computeShiftWindow(
+                dateLabel = current.dateLabel,
+                shiftName = shiftName
+            )
+            current.copy(
+                shiftName = shiftName,
+                shiftStartEpochMs = startMs,
+                editDeadlineEpochMs = deadlineMs
+            )
+        }
     }
 
     fun updateDraftOperator(operatorName: String) {
+        if (ShiftDraftEngine.isDraftEditLocked(uiState.value.shiftDraft)) return
         updateAndPersistDraft { it.copy(operatorName = operatorName) }
-        saveLastOperator(operatorName)
+        if (operatorName.isNotBlank()) {
+            saveLastOperator(operatorName)
+        }
     }
 
     fun updateDraftNb(nbNote: String) {
@@ -1766,6 +1798,7 @@ class SoundingViewModel(
     }
 
     fun syncDraftFromHistory() {
+        if (ShiftDraftEngine.isDraftEditLocked(uiState.value.shiftDraft)) return
         val activeDateKey = filterState.value.activeDraftDateKey
         val matchingLogs = uiState.value.historyRecords
             .filter { it.dateKey == activeDateKey }
@@ -1836,12 +1869,14 @@ class SoundingViewModel(
 
     fun selectTank(index: Int) {
         val dataset = datasetFlow.value ?: return
-        dataset.tanks.getOrNull(index) ?: return
+        val targetTank = dataset.tanks.getOrNull(index) ?: return
+        val keepBottom = CalibrationEngine.supportsBottomZeroMode(targetTank.id)
         inputState.update { current ->
             current.copy(
                 selectedTankIndex = index,
-                tempInput = "",
-                diagramStockKgInput = null
+                bottomSoundingInput = if (keepBottom) current.bottomSoundingInput else "",
+                diagramStockKgInput = null,
+                manualStockOverrideKg = null
             )
         }
     }
@@ -1850,7 +1885,8 @@ class SoundingViewModel(
         inputState.update {
             it.copy(
                 selectedProduct = product,
-                diagramStockKgInput = null
+                diagramStockKgInput = null,
+                manualStockOverrideKg = null
             )
         }
     }
@@ -1870,7 +1906,21 @@ class SoundingViewModel(
         inputState.update {
             it.copy(
                 soundingInput = sanitized,
-                diagramStockKgInput = null
+                bottomSoundingInput = if (sanitized.isNotEmpty()) "" else it.bottomSoundingInput,
+                diagramStockKgInput = null,
+                manualStockOverrideKg = null
+            )
+        }
+    }
+
+    fun updateBottomSoundingInput(raw: String) {
+        val sanitized = sanitizeNumericInput(raw, allowNegative = false)
+        inputState.update {
+            it.copy(
+                bottomSoundingInput = sanitized,
+                soundingInput = if (sanitized.isNotEmpty()) "" else it.soundingInput,
+                diagramStockKgInput = null,
+                manualStockOverrideKg = null
             )
         }
     }
@@ -1880,47 +1930,97 @@ class SoundingViewModel(
         inputState.update {
             it.copy(
                 tempInput = sanitized,
-                diagramStockKgInput = null
+                diagramStockKgInput = null,
+                manualStockOverrideKg = null
             )
         }
     }
 
     fun updateDiagramStockKgInput(raw: String) {
         val digits = raw.filter { it.isDigit() }.take(9)
+        val currentCalc = uiState.value.calculation
+
         if (digits.isEmpty()) {
-            inputState.update { it.copy(diagramStockKgInput = "") }
+            inputState.update { current ->
+                current.copy(
+                    diagramStockKgInput = "",
+                    manualStockOverrideKg = if (currentCalc?.isBelowTableMin == true) 0L else null
+                )
+            }
             return
         }
 
         val targetKg = digits.toDoubleOrNull() ?: return
-        val dataset = datasetFlow.value ?: return
+        val manualKgLong = targetKg.roundToLong().coerceAtLeast(0L)
+        val dataset = datasetFlow.value ?: run {
+            inputState.update { current ->
+                current.copy(
+                    diagramStockKgInput = digits,
+                    manualStockOverrideKg = if (currentCalc?.isBelowTableMin == true) manualKgLong else null
+                )
+            }
+            return
+        }
+
         inputState.update { current ->
             val safeIndex = current.selectedTankIndex.coerceIn(0, (dataset.tanks.size - 1).coerceAtLeast(0))
             val tank = dataset.tanks.getOrNull(safeIndex)
             val tempVal = CalibrationEngine.parseDecimalInput(current.tempInput)
-                ?: tank?.tRef?.takeIf { it > 0.0 }
-                ?: 30.0
+            val supportsBottomZero = tank != null && CalibrationEngine.supportsBottomZeroMode(tank.id)
+            val useBottomZero = supportsBottomZero &&
+                (current.bottomSoundingInput.isNotBlank() || currentCalc?.isBottomZeroMode == true)
+            val effectiveTableLevel = when {
+                tank == null -> 0.0
+                useBottomZero -> 0.0
+                else -> tank.tableLevel
+            }
             val computedSounding = if (
                 tank != null &&
                 !tank.isManualKg &&
-                current.selectedProduct.isNotEmpty()
+                current.selectedProduct.isNotEmpty() &&
+                tempVal != null
             ) {
                 CalibrationEngine.calculateSoundingFromStockKg(
                     dataset = dataset,
                     tank = tank,
                     product = current.selectedProduct,
                     targetStockKg = targetKg,
-                    temp = tempVal
+                    temp = tempVal,
+                    tableLevelOverride = if (useBottomZero) 0.0 else null
                 )
             } else {
                 null
             }
 
-            current.copy(
-                diagramStockKgInput = digits,
-                soundingInput = computedSounding?.let { SoundingFormatters.formatCompact(it) }
-                    ?: current.soundingInput
-            )
+            val minTableKey = tank?.let { dataset.calibrationTables[it.calTable]?.sortedKeys?.firstOrNull() } ?: 0
+            val computedHighLevel = computedSounding?.let { soundingVal ->
+                val adjusted = if (useBottomZero) soundingVal.coerceAtLeast(0.0) else soundingVal
+                adjusted + effectiveTableLevel
+            }
+            val isStillBelowTableMin = computedHighLevel != null && computedHighLevel < minTableKey.toDouble()
+            val shouldPreserveManualOverride = isStillBelowTableMin ||
+                (computedSounding == null && currentCalc?.isBelowTableMin == true)
+
+            if (useBottomZero) {
+                val formattedBottom = computedSounding?.let {
+                    SoundingFormatters.formatFixed(it.coerceAtLeast(0.0), 2)
+                } ?: current.bottomSoundingInput
+                current.copy(
+                    diagramStockKgInput = digits,
+                    bottomSoundingInput = formattedBottom,
+                    soundingInput = "",
+                    manualStockOverrideKg = if (shouldPreserveManualOverride) manualKgLong else null
+                )
+            } else {
+                val formattedSounding = computedSounding?.let {
+                    SoundingFormatters.formatFixed(it, 2)
+                } ?: current.soundingInput
+                current.copy(
+                    diagramStockKgInput = digits,
+                    soundingInput = formattedSounding,
+                    manualStockOverrideKg = if (shouldPreserveManualOverride) manualKgLong else null
+                )
+            }
         }
     }
 
@@ -1941,7 +2041,9 @@ class SoundingViewModel(
         inputState.update {
             it.copy(
                 soundingInput = "",
+                bottomSoundingInput = "",
                 diagramStockKgInput = null,
+                manualStockOverrideKg = null,
                 manualKgInput = "",
                 manualNoteInput = "",
                 tempInput = ""

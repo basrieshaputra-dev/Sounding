@@ -798,6 +798,7 @@ fun SoundingTangkiApp(
                                 onSelectProduct = viewModel::selectProduct,
                                 onToggleFavoriteProduct = viewModel::toggleFavoriteProduct,
                                 onSoundingChanged = viewModel::updateSoundingInput,
+                                onBottomSoundingChanged = viewModel::updateBottomSoundingInput,
                                 onTempChanged = viewModel::updateTempInput,
                                 onDiagramStockKgChanged = viewModel::updateDiagramStockKgInput,
                                 onDiagramStockKgEditDone = viewModel::commitDiagramStockKgEdit,
@@ -893,6 +894,8 @@ fun SoundingTangkiApp(
                                 tankCapacitiesTon = remember(uiState.tanks) {
                                     uiState.tanks.associate { it.id to it.capacityTon }
                                 },
+                                calibrationDataset = viewModel.currentCalibrationDataset(),
+                                availableProducts = uiState.products,
                                 cloudShiftReports = uiState.filteredCloudShiftReports,
                                 availableDraftDates = uiState.availableDraftDates,
                                 availableDraftAccounts = uiState.availableDraftAccounts,
@@ -913,27 +916,36 @@ fun SoundingTangkiApp(
                                 },
                                 onReturnToActiveDraft = viewModel::returnToCurrentDraft,
                                 onSaveDraftToCloud = {
-                                    viewModel.saveDraftToCloudNow { synced ->
-                                        showFeedback(
-                                            context.getString(
-                                                if (synced && uiState.isOnlineRealtime) {
-                                                    R.string.msg_draft_saved_cloud
-                                                } else {
-                                                    R.string.msg_draft_saved_offline
-                                                }
+                                    if (com.example.data.model.ShiftDraftEngine.isDraftEditLocked(uiState.shiftDraft)) {
+                                        showFeedback(context.getString(R.string.msg_draft_edit_locked))
+                                    } else {
+                                        viewModel.saveDraftToCloudNow { synced ->
+                                            showFeedback(
+                                                context.getString(
+                                                    if (synced && uiState.isOnlineRealtime) {
+                                                        R.string.msg_draft_saved_cloud
+                                                    } else {
+                                                        R.string.msg_draft_saved_offline
+                                                    }
+                                                )
                                             )
-                                        )
+                                        }
                                     }
                                 },
                                 onDateChanged = viewModel::updateDraftDate,
+                                onShiftChanged = viewModel::updateDraftShift,
                                 onOperatorChanged = viewModel::updateDraftOperator,
                                 onNbChanged = viewModel::updateDraftNb,
                                 onUpdateTankRow = viewModel::updateDraftTankRow,
                                 onSaveTransferRow = viewModel::saveDraftTransfer,
                                 onDeleteTransferRow = viewModel::deleteDraftTransfer,
                                 onSyncFromHistory = {
-                                    viewModel.syncDraftFromHistory()
-                                    showFeedback(context.getString(R.string.msg_draft_synced))
+                                    if (com.example.data.model.ShiftDraftEngine.isDraftEditLocked(uiState.shiftDraft)) {
+                                        showFeedback(context.getString(R.string.msg_draft_edit_locked))
+                                    } else {
+                                        viewModel.syncDraftFromHistory()
+                                        showFeedback(context.getString(R.string.msg_draft_synced))
+                                    }
                                 },
                                 onResetDraft = {
                                     viewModel.resetShiftDraft()
@@ -1211,7 +1223,7 @@ private fun AppBrandHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(start = 14.dp, end = 14.dp, top = 9.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -1239,10 +1251,10 @@ private fun AppBrandHeader(
                     }
                 }
 
-                // Compact Title + Inline Account Pill + Subtitle
+                // Compact Title + Inline Account Pill + Byline + Subtitle
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(1.5.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1253,7 +1265,7 @@ private fun AppBrandHeader(
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 17.sp,
-                                lineHeight = 20.sp
+                                lineHeight = 19.sp
                             ),
                             color = Color.White,
                             maxLines = 1,
@@ -1307,11 +1319,26 @@ private fun AppBrandHeader(
                     }
 
                     Text(
-                        text = stringResource(R.string.app_header_subtitle),
+                        text = stringResource(R.string.app_header_byline),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 9.5.sp,
+                            lineHeight = 12.sp,
+                            letterSpacing = 0.15.sp
+                        ),
+                        color = Color.White.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("header_byline")
+                    )
+
+                    Text(
+                        text = stringResource(R.string.app_header_main_subtitle),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 10.sp,
-                            letterSpacing = 0.45.sp
+                            lineHeight = 12.5.sp,
+                            letterSpacing = 0.25.sp
                         ),
                         color = extras.headerSubtitleAccent,
                         maxLines = 1,
@@ -1369,7 +1396,7 @@ private fun AppBrandHeader(
                                 )
                                 Text(
                                     text = stringResource(
-                                        if (isOnlineRealtime) R.string.status_online_realtime else R.string.status_offline_local
+                                        if (isOnlineRealtime) R.string.status_online else R.string.status_offline_local
                                     ),
                                     style = MonoTypography.badge.copy(
                                         fontSize = 9.sp,
@@ -1377,43 +1404,6 @@ private fun AppBrandHeader(
                                     ),
                                     color = Color.White,
                                     maxLines = 1
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(
-                                    role = Role.Button,
-                                    onClick = onSwitchSection
-                                )
-                                .semantics { contentDescription = switchSectionCd }
-                                .testTag("header_switch_section_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.GridView,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.action_switch_section),
-                                    style = MonoTypography.badge.copy(
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -1518,6 +1508,51 @@ private fun AppBrandHeader(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // Separate row below ONLINE status so full "Ganti Bagian" text always fits cleanly on 360dp screens
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 66.dp, end = 14.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.White.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(
+                            role = Role.Button,
+                            onClick = onSwitchSection
+                        )
+                        .semantics { contentDescription = switchSectionCd }
+                        .testTag("header_switch_section_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.GridView,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.action_switch_section),
+                            style = MonoTypography.badge.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }

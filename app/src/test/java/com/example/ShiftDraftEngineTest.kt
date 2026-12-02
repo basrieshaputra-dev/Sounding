@@ -184,4 +184,42 @@ class ShiftDraftEngineTest {
         assertEquals("Empty", restored.tankRows.first { it.tankId == "T.102" }.sAkhir.quantityKg)
         assertTrue(restored.nbNote.contains("1.521"))
     }
+
+    @Test
+    fun computesExactShiftEditDeadlinesIncludingNextDayNightShifts() {
+        val wib = java.util.TimeZone.getTimeZone("Asia/Jakarta")
+        val reportDate = "Sabtu, 28 Nov 2026"
+
+        // Pagi: T 08:00 -> T 16:00
+        val (pagiStart, pagiEnd) = ShiftDraftEngine.computeShiftWindow(reportDate, "Pagi", wib)
+        assertEquals("Sab, 28 Nov 2026 • 08:00", com.example.util.SoundingFormatters.formatDisplayDateTime(pagiStart, wib))
+        assertEquals("Sab, 28 Nov 2026 • 16:00", com.example.util.SoundingFormatters.formatDisplayDateTime(pagiEnd, wib))
+
+        // Sore: T 16:00 -> (T + 1 hari) 00:00
+        val (soreStart, soreEnd) = ShiftDraftEngine.computeShiftWindow(reportDate, "Sore", wib)
+        assertEquals("Sab, 28 Nov 2026 • 16:00", com.example.util.SoundingFormatters.formatDisplayDateTime(soreStart, wib))
+        assertEquals("Min, 29 Nov 2026 • 00:00", com.example.util.SoundingFormatters.formatDisplayDateTime(soreEnd, wib))
+
+        // Malam: starts on night of T ((T + 1 hari) 00:00) -> ends (T + 1 hari) 08:00
+        val (malamStart, malamEnd) = ShiftDraftEngine.computeShiftWindow(reportDate, "Malam", wib)
+        assertEquals("Min, 29 Nov 2026 • 00:00", com.example.util.SoundingFormatters.formatDisplayDateTime(malamStart, wib))
+        assertEquals("Min, 29 Nov 2026 • 08:00", com.example.util.SoundingFormatters.formatDisplayDateTime(malamEnd, wib))
+
+        // D: T 08:00 -> T 20:00
+        val (dStart, dEnd) = ShiftDraftEngine.computeShiftWindow(reportDate, "D", wib)
+        assertEquals("Sab, 28 Nov 2026 • 08:00", com.example.util.SoundingFormatters.formatDisplayDateTime(dStart, wib))
+        assertEquals("Sab, 28 Nov 2026 • 20:00", com.example.util.SoundingFormatters.formatDisplayDateTime(dEnd, wib))
+
+        // N: T 20:00 -> (T + 1 hari) 08:00
+        val (nStart, nEnd) = ShiftDraftEngine.computeShiftWindow(reportDate, "N", wib)
+        assertEquals("Sab, 28 Nov 2026 • 20:00", com.example.util.SoundingFormatters.formatDisplayDateTime(nStart, wib))
+        assertEquals("Min, 29 Nov 2026 • 08:00", com.example.util.SoundingFormatters.formatDisplayDateTime(nEnd, wib))
+
+        // Lock check: Malam report on Sabtu 28 Nov is still unlocked at Minggu 29 Nov 07:59 and locked at 08:01
+        val malamDraft = ShiftReportDraft(dateLabel = reportDate, shiftName = "Malam")
+        val beforeDeadline = malamEnd - 60_000L
+        val afterDeadline = malamEnd + 60_000L
+        org.junit.Assert.assertFalse(ShiftDraftEngine.isDraftEditLocked(malamDraft, beforeDeadline, wib))
+        assertTrue(ShiftDraftEngine.isDraftEditLocked(malamDraft, afterDeadline, wib))
+    }
 }

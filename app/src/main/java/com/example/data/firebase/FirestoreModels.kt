@@ -110,6 +110,9 @@ object FirestorePlantConfig {
             dateLabel = raw.dateLabel ?: "",
             timeLabel = raw.timeLabel ?: "",
             operatorName = raw.operatorName ?: "",
+            shiftName = raw.shiftName ?: "",
+            shiftStartEpochMs = raw.shiftStartEpochMs.coerceAtLeast(0L),
+            editDeadlineEpochMs = raw.editDeadlineEpochMs.coerceAtLeast(0L),
             nbNote = raw.nbNote ?: "",
             transfers = safeTransfers,
             tankRows = safeRows

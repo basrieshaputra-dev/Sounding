@@ -20,8 +20,8 @@ object AppCheckInitializer {
 
     private const val TAG = "AppCheckInitializer"
     private const val EXTRA_DEBUG_TOKEN = "FIREBASE_APPCHECK_DEBUG_TOKEN"
-    private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
-    private const val DEBUG_PREFS_PREFIX = "com.google.firebase.appcheck.debug.store."
+    internal const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
+    internal const val DEBUG_PREFS_PREFIX = "com.google.firebase.appcheck.debug.store."
 
     @Volatile
     private var installedAppName: String? = null
@@ -104,5 +104,22 @@ object AppCheckInitializer {
         }.getOrDefault(
             "Token App Check gagal/ditolak. Daftarkan debug token (mode debug) atau SHA-1/SHA-256 fingerprint APK (mode release) di Firebase App Check Console, lalu ketuk Proses Ulang."
         )
+    }
+
+    /**
+     * Reads the persisted App Check debug secret for this device (debug builds only).
+     * Never writes the token value to logs.
+     */
+    fun readDebugToken(context: Context): String? {
+        if (!BuildConfig.DEBUG) return null
+        return runCatching {
+            val appContext = context.applicationContext
+            val app = FirebaseSafeProvider.getApp(appContext) ?: return null
+            val prefsName = "$DEBUG_PREFS_PREFIX${app.persistenceKey}"
+            appContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                .getString(DEBUG_SECRET_KEY, null)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
     }
 }

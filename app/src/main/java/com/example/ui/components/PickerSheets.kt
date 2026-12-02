@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,9 +58,9 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.CalibrationEngine
 import com.example.data.firebase.CurrentTankStockDoc
+import com.example.data.model.ShiftDraftEngine
 import com.example.data.model.TankSpec
 import com.example.ui.theme.MonoTypography
-import com.example.ui.theme.SaveGradientGreen
 import com.example.ui.theme.SoundingThemeExtras
 import com.example.util.SoundingFormatters
 
@@ -173,7 +174,37 @@ fun TankPickerBottomSheet(
                 shape = RoundedCornerShape(999.dp)
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Visual Group Legend: Preblend (Emerald) vs Towertank (Champagne Gold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TankGroupLegendChip(
+                    label = stringResource(R.string.tank_group_legend_preblend),
+                    dotColor = extras.preblendAccentReadable,
+                    containerColor = extras.preblendBadgeBg,
+                    borderColor = extras.preblendCardBorder,
+                    textColor = extras.preblendAccentReadable,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("tank_group_legend_preblend")
+                )
+                TankGroupLegendChip(
+                    label = stringResource(R.string.tank_group_legend_towertank),
+                    dotColor = extras.towertankAccentReadable,
+                    containerColor = extras.towertankBadgeBg,
+                    borderColor = extras.towertankCardBorder,
+                    textColor = extras.towertankAccentReadable,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("tank_group_legend_towertank")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
@@ -207,6 +238,49 @@ fun TankPickerBottomSheet(
 }
 
 @Composable
+private fun TankGroupLegendChip(
+    label: String,
+    dotColor: Color,
+    containerColor: Color,
+    borderColor: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(999.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.7f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun TankGridBentoCard(
     tank: TankSpec,
     isSelected: Boolean,
@@ -215,6 +289,9 @@ private fun TankGridBentoCard(
     onClick: () -> Unit
 ) {
     val extras = SoundingThemeExtras.colors
+    val isPreblend = remember(tank.id) {
+        tank.id.trim().uppercase() in ShiftDraftEngine.PREBLEND_TANKS
+    }
     val hasLiveStock = !tank.isManualKg &&
         tank.capacityTon > 0 &&
         liveStock != null &&
@@ -233,19 +310,45 @@ private fun TankGridBentoCard(
         }
     }
 
-    val cardBg = if (isSelected) {
-        extras.leafContainer
-    } else {
-        extras.glassCardSurface
+    val cardBg = when {
+        isPreblend && isSelected -> extras.preblendCardSelectedSurface
+        isPreblend -> extras.preblendCardSurface
+        isSelected -> extras.towertankCardSelectedSurface
+        else -> extras.towertankCardSurface
     }
-    val borderColor = if (isSelected) {
-        extras.limeAccent
-    } else {
-        extras.glassBorder
+    val borderColor = when {
+        isPreblend && isSelected -> extras.preblendCardSelectedBorder
+        isPreblend -> extras.preblendCardBorder
+        isSelected -> extras.towertankCardSelectedBorder
+        else -> extras.towertankCardBorder
     }
-    val progressBrush = Brush.horizontalGradient(
-        colors = listOf(SaveGradientGreen, extras.limeAccent, extras.primaryCtaEnd)
-    )
+    val badgeBg = if (isPreblend) extras.preblendBadgeBg else extras.towertankBadgeBg
+    val badgeBorder = if (isPreblend) extras.preblendAccent else extras.towertankAccent
+    val groupAccentReadable = if (isPreblend) {
+        extras.preblendAccentReadable
+    } else {
+        extras.towertankAccentReadable
+    }
+    val progressTrack = if (isPreblend) {
+        extras.preblendProgressTrack
+    } else {
+        extras.towertankProgressTrack
+    }
+    val progressBrush = if (isPreblend) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                extras.preblendAccent,
+                extras.preblendAccentReadable
+            )
+        )
+    } else {
+        Brush.horizontalGradient(
+            colors = listOf(
+                extras.towertankAccent,
+                extras.towertankAccentReadable
+            )
+        )
+    }
 
     Surface(
         modifier = Modifier
@@ -257,7 +360,7 @@ private fun TankGridBentoCard(
         shape = BentoCardShape,
         color = cardBg,
         border = BorderStroke(
-            width = if (isSelected) 1.8.dp else 1.dp,
+            width = if (isSelected) 2.dp else 1.2.dp,
             color = borderColor
         )
     ) {
@@ -267,40 +370,62 @@ private fun TankGridBentoCard(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Top Row: Tank Code + Selection Indicator / Capacity Pill
+            // Top Row: Tank Code + Group Tag + Selection Indicator / Capacity Pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                Text(
-                    text = tank.id,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 16.sp
-                    ),
-                    color = if (isSelected) {
-                        extras.onLeafContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Text(
+                        text = tank.id,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 16.sp
+                        ),
+                        color = if (isSelected) {
+                            groupAccentReadable
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(
+                            if (isPreblend) {
+                                R.string.tank_group_preblend_short
+                            } else {
+                                R.string.tank_group_towertank_short
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = groupAccentReadable,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 if (isSelected) {
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = extras.leafAccentReadable,
-                        modifier = Modifier.size(19.dp)
+                        contentDescription = stringResource(R.string.cd_tank_selected),
+                        tint = groupAccentReadable,
+                        modifier = Modifier.size(20.dp)
                     )
                 } else {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = extras.leafContainer.copy(alpha = if (extras.isDark) 0.9f else 0.85f),
-                        border = BorderStroke(0.8.dp, extras.limeAccent.copy(alpha = 0.45f))
+                        color = badgeBg,
+                        border = BorderStroke(0.9.dp, badgeBorder.copy(alpha = 0.65f))
                     ) {
                         Text(
                             text = if (tank.isManualKg) {
@@ -312,7 +437,7 @@ private fun TankGridBentoCard(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = extras.onLeafContainer,
+                            color = groupAccentReadable,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             maxLines = 1
                         )
@@ -327,7 +452,7 @@ private fun TankGridBentoCard(
                         .fillMaxWidth()
                         .height(7.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(extras.progressTrack)
+                        .background(progressTrack)
                 ) {
                     Box(
                         modifier = Modifier
@@ -345,7 +470,7 @@ private fun TankGridBentoCard(
                             tank.capacityTon
                         ),
                         style = MonoTypography.badge.copy(fontSize = 9.5.sp),
-                        color = extras.leafAccentReadable,
+                        color = groupAccentReadable,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -357,7 +482,7 @@ private fun TankGridBentoCard(
                 Text(
                     text = stringResource(R.string.tank_grid_manual_desc),
                     style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
-                    color = extras.leafAccentReadable,
+                    color = groupAccentReadable,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -365,16 +490,19 @@ private fun TankGridBentoCard(
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     TankSpecMiniRow(
                         label = stringResource(R.string.tank_grid_meja_label),
-                        value = "${SoundingFormatters.formatCompact(tank.tableLevel)} cm"
+                        value = "${SoundingFormatters.formatCompact(tank.tableLevel)} cm",
+                        accentColor = groupAccentReadable
                     )
                     TankSpecMiniRow(
                         label = stringResource(R.string.tank_grid_ref_label),
-                        value = "${SoundingFormatters.formatCompact(tank.tRef)}°C"
+                        value = "${SoundingFormatters.formatCompact(tank.tRef)}°C",
+                        accentColor = groupAccentReadable
                     )
                     TankSpecMiniRow(
                         label = stringResource(R.string.tank_grid_kap_label),
                         value = "${tank.capacityTon} Ton",
-                        emphasize = true
+                        emphasize = true,
+                        accentColor = groupAccentReadable
                     )
                 }
             }
@@ -386,9 +514,9 @@ private fun TankGridBentoCard(
 private fun TankSpecMiniRow(
     label: String,
     value: String,
-    emphasize: Boolean = false
+    emphasize: Boolean = false,
+    accentColor: Color = SoundingThemeExtras.colors.leafAccentReadable
 ) {
-    val extras = SoundingThemeExtras.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -407,7 +535,7 @@ private fun TankSpecMiniRow(
                 fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium
             ),
             color = if (emphasize) {
-                extras.leafAccentReadable
+                accentColor
             } else {
                 MaterialTheme.colorScheme.onSurface
             },

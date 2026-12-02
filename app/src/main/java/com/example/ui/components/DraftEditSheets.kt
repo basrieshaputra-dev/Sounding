@@ -57,9 +57,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.CalibrationEngine
 import com.example.data.local.SoundingLogEntity
+import com.example.data.model.CalibrationDataset
 import com.example.data.model.ShiftDraftEngine
 import com.example.data.model.SoundingPointDraft
 import com.example.data.model.TankShiftDraftRow
+import com.example.data.model.TankSpec
 import com.example.data.model.TransferLogItem
 import com.example.ui.theme.BrandDeepTeal
 import com.example.ui.theme.BrandLeafGreen
@@ -72,17 +74,139 @@ enum class TankEditFocus {
     S_AKHIR
 }
 
+private enum class DraftCalcDriver {
+    NONE,
+    SOUNDING,
+    QUANTITY
+}
+
+private fun parseNumericQuantityKg(raw: String): Double? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || trimmed == "-" || trimmed.equals("empty", ignoreCase = true)) {
+        return null
+    }
+    val cleaned = trimmed
+        .replace("kg", "", ignoreCase = true)
+        .replace(" ", "")
+    if (cleaned.isEmpty() || cleaned.none(Char::isDigit)) return null
+    val dotParts = cleaned.split('.')
+    val normalized = if (dotParts.size >= 2 && dotParts.drop(1).all { it.length == 3 && it.all(Char::isDigit) }) {
+        cleaned.replace(".", "").replace(",", ".")
+    } else {
+        cleaned.replace(",", ".")
+    }
+    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+}
+
+private fun applyForwardCalculation(
+    point: SoundingPointDraft,
+    productRaw: String,
+    dataset: CalibrationDataset?,
+    tank: TankSpec?
+): SoundingPointDraft {
+    if (dataset == null || tank == null || tank.isManualKg) return point
+    val normalizedProduct = CalibrationEngine.normalizeProductName(productRaw).trim()
+    if (normalizedProduct.isEmpty() || !dataset.densityTable.containsKey(normalizedProduct)) return point
+    val sounding = CalibrationEngine.parseDecimalInput(point.soundingCm) ?: return point
+    val temp = CalibrationEngine.parseDecimalInput(point.tempC) ?: return point
+    if (!sounding.isFinite() || !temp.isFinite()) return point
+
+    val calc = CalibrationEngine.calculate(
+        dataset = dataset,
+        tank = tank,
+        product = normalizedProduct,
+        sounding = sounding,
+        temp = temp
+    )
+    return point.copy(
+        quantityKg = SoundingFormatters.formatIndonesianInteger(calc.stockKg),
+        tableLevelCm = SoundingFormatters.formatCompact(calc.tableLevel),
+        highLevelCm = SoundingFormatters.formatCompact(calc.highLevel),
+        volumeL = SoundingFormatters.formatIndonesianNumber(calc.totalVol),
+        vcf = SoundingFormatters.formatVcf(calc.vcf),
+        density = SoundingFormatters.formatFixed(calc.density, 4)
+    )
+}
+
+private fun applyReverseCalculation(
+    point: SoundingPointDraft,
+    productRaw: String,
+    dataset: CalibrationDataset?,
+    tank: TankSpec?
+): SoundingPointDraft {
+    if (dataset == null || tank == null || tank.isManualKg) return point
+    val normalizedProduct = CalibrationEngine.normalizeProductName(productRaw).trim()
+    if (normalizedProduct.isEmpty() || !dataset.densityTable.containsKey(normalizedProduct)) return point
+    val targetKg = parseNumericQuantityKg(point.quantityKg) ?: return point
+    val temp = CalibrationEngine.parseDecimalInput(point.tempC) ?: return point
+    if (!temp.isFinite()) return point
+
+    val computedSounding = CalibrationEngine.calculateSoundingFromStockKg(
+        dataset = dataset,
+        tank = tank,
+        product = normalizedProduct,
+        targetStockKg = targetKg,
+        temp = temp
+    ) ?: return point
+
+    val calc = CalibrationEngine.calculate(
+        dataset = dataset,
+        tank = tank,
+        product = normalizedProduct,
+        sounding = computedSounding,
+        temp = temp
+    )
+    return point.copy(
+        soundingCm = SoundingFormatters.formatCompact(computedSounding),
+        tableLevelCm = SoundingFormatters.formatCompact(calc.tableLevel),
+        highLevelCm = SoundingFormatters.formatCompact(calc.highLevel),
+        volumeL = SoundingFormatters.formatIndonesianNumber(calc.totalVol),
+        vcf = SoundingFormatters.formatVcf(calc.vcf),
+        density = SoundingFormatters.formatFixed(calc.density, 4)
+    )
+}
+
+private fun recalculateByDriver(
+    point: SoundingPointDraft,
+    driver: DraftCalcDriver,
+    productRaw: String,
+    dataset: CalibrationDataset?,
+    tank: TankSpec?
+): SoundingPointDraft {
+    return when (driver) {
+        DraftCalcDriver.SOUNDING -> applyForwardCalculation(point, productRaw, dataset, tank)
+        DraftCalcDriver.QUANTITY -> applyReverseCalculation(point, productRaw, dataset, tank)
+        DraftCalcDriver.NONE -> {
+            if (CalibrationEngine.parseDecimalInput(point.soundingCm) != null) {
+                applyForwardCalculation(point, productRaw, dataset, tank)
+            } else if (parseNumericQuantityKg(point.quantityKg) != null) {
+                applyReverseCalculation(point, productRaw, dataset, tank)
+            } else {
+                point
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TankShiftEditBottomSheet(
     row: TankShiftDraftRow,
     initialFocus: TankEditFocus,
     tankHistoryLogs: List<SoundingLogEntity>,
+    calibrationDataset: CalibrationDataset? = null,
+    availableProducts: List<String> = emptyList(),
     onSave: (TankShiftDraftRow) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val extras = SoundingThemeExtras.colors
+
+    val tankSpec = remember(calibrationDataset, row.tankId) {
+        calibrationDataset?.tanks?.firstOrNull {
+            it.id.trim().equals(row.tankId.trim(), ignoreCase = true)
+        }
+    }
 
     var activeTab by remember(row.tankId, initialFocus) { mutableStateOf(initialFocus) }
     var oilType by remember(row.tankId) {
@@ -92,9 +216,19 @@ fun TankShiftEditBottomSheet(
     var detailNote by remember(row.tankId) { mutableStateOf(row.detailNote) }
     var sAwal by remember(row.tankId) { mutableStateOf(row.sAwal) }
     var sAkhir by remember(row.tankId) { mutableStateOf(row.sAkhir) }
+    var sAwalDriver by remember(row.tankId) { mutableStateOf(DraftCalcDriver.NONE) }
+    var sAkhirDriver by remember(row.tankId) { mutableStateOf(DraftCalcDriver.NONE) }
     var showHistoryPicker by remember { mutableStateOf(false) }
 
     val activePoint = if (activeTab == TankEditFocus.S_AWAL) sAwal else sAkhir
+    val activeDriver = if (activeTab == TankEditFocus.S_AWAL) sAwalDriver else sAkhirDriver
+    fun setActiveDriver(driver: DraftCalcDriver) {
+        if (activeTab == TankEditFocus.S_AWAL) {
+            sAwalDriver = driver
+        } else {
+            sAkhirDriver = driver
+        }
+    }
     fun updateActivePoint(transform: (SoundingPointDraft) -> SoundingPointDraft) {
         if (activeTab == TankEditFocus.S_AWAL) {
             sAwal = transform(sAwal)
@@ -218,6 +352,7 @@ fun TankShiftEditBottomSheet(
 
                 OutlinedButton(
                     onClick = {
+                        setActiveDriver(DraftCalcDriver.NONE)
                         updateActivePoint {
                             SoundingPointDraft(
                                 soundingCm = "-",
@@ -242,6 +377,7 @@ fun TankShiftEditBottomSheet(
 
                 OutlinedButton(
                     onClick = {
+                        setActiveDriver(DraftCalcDriver.NONE)
                         updateActivePoint {
                             SoundingPointDraft(
                                 soundingCm = "-",
@@ -286,6 +422,7 @@ fun TankShiftEditBottomSheet(
                                     .heightIn(min = 48.dp)
                                     .clickable {
                                         val pt = ShiftDraftEngine.toSoundingPoint(log)
+                                        setActiveDriver(DraftCalcDriver.NONE)
                                         updateActivePoint { pt }
                                         val normProd = CalibrationEngine.normalizeProductName(log.product)
                                         if (normProd.isNotBlank()) oilType = normProd
@@ -335,10 +472,20 @@ fun TankShiftEditBottomSheet(
                 }
             }
 
-            // Primary Stock & Oil fields
+            // Primary Stock (Quantity kg / Empty / -) — Reverse-calculates Sondingan when numeric + Temp filled
             OutlinedTextField(
                 value = activePoint.quantityKg,
-                onValueChange = { v -> updateActivePoint { it.copy(quantityKg = v) } },
+                onValueChange = { v ->
+                    setActiveDriver(DraftCalcDriver.QUANTITY)
+                    updateActivePoint { current ->
+                        applyReverseCalculation(
+                            point = current.copy(quantityKg = v),
+                            productRaw = oilType,
+                            dataset = calibrationDataset,
+                            tank = tankSpec
+                        )
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("draft_edit_qty_input"),
@@ -348,97 +495,99 @@ fun TankShiftEditBottomSheet(
                 shape = MaterialTheme.shapes.medium
             )
 
-            OutlinedTextField(
-                value = oilType,
-                onValueChange = { oilType = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("draft_edit_oil_input"),
-                colors = fieldColors,
-                singleLine = true,
-                label = { Text(stringResource(R.string.draft_edit_oil_type)) },
-                shape = MaterialTheme.shapes.medium
-            )
+            // Jenis Oil / Produk with 5 quick-select product shortcuts (RPO, RPS, RHKS, RHKO, RHKL)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickProductShortcutRow(
+                    availableProducts = availableProducts,
+                    selectedProduct = oilType,
+                    onSelectProduct = { selected ->
+                        oilType = selected
+                        updateActivePoint { current ->
+                            recalculateByDriver(
+                                point = current,
+                                driver = activeDriver,
+                                productRaw = selected,
+                                dataset = calibrationDataset,
+                                tank = tankSpec
+                            )
+                        }
+                    }
+                )
+                OutlinedTextField(
+                    value = oilType,
+                    onValueChange = { nextOil ->
+                        oilType = nextOil
+                        updateActivePoint { current ->
+                            recalculateByDriver(
+                                point = current,
+                                driver = activeDriver,
+                                productRaw = nextOil,
+                                dataset = calibrationDataset,
+                                tank = tankSpec
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("draft_edit_oil_input"),
+                    colors = fieldColors,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.draft_edit_oil_type)) },
+                    shape = MaterialTheme.shapes.medium
+                )
+            }
 
-            // Telemetry rows for Detail Table
+            // Sondingan (cm) & Temp (°C) — Forward-calculates Quantity when Sondingan + Temp filled
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
                     value = activePoint.soundingCm,
-                    onValueChange = { v -> updateActivePoint { it.copy(soundingCm = v) } },
-                    modifier = Modifier.weight(1f),
+                    onValueChange = { v ->
+                        setActiveDriver(DraftCalcDriver.SOUNDING)
+                        updateActivePoint { current ->
+                            applyForwardCalculation(
+                                point = current.copy(soundingCm = v),
+                                productRaw = oilType,
+                                dataset = calibrationDataset,
+                                tank = tankSpec
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .testTag("draft_edit_sounding_input"),
                     colors = fieldColors,
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     label = { Text(stringResource(R.string.draft_edit_sondingan)) },
-                    shape = MaterialTheme.shapes.small
-                )
-                OutlinedTextField(
-                    value = activePoint.tableLevelCm,
-                    onValueChange = { v -> updateActivePoint { it.copy(tableLevelCm = v) } },
-                    modifier = Modifier.weight(1f),
-                    colors = fieldColors,
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.draft_edit_mu)) },
-                    shape = MaterialTheme.shapes.small
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = activePoint.highLevelCm,
-                    onValueChange = { v -> updateActivePoint { it.copy(highLevelCm = v) } },
-                    modifier = Modifier.weight(1f),
-                    colors = fieldColors,
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.draft_edit_jml_mu)) },
-                    shape = MaterialTheme.shapes.small
-                )
-                OutlinedTextField(
-                    value = activePoint.volumeL,
-                    onValueChange = { v -> updateActivePoint { it.copy(volumeL = v) } },
-                    modifier = Modifier.weight(1f),
-                    colors = fieldColors,
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.draft_edit_volume)) },
-                    shape = MaterialTheme.shapes.small
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = activePoint.vcf,
-                    onValueChange = { v -> updateActivePoint { it.copy(vcf = v) } },
-                    modifier = Modifier.weight(1f),
-                    colors = fieldColors,
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.draft_edit_vcf)) },
-                    shape = MaterialTheme.shapes.small
-                )
-                OutlinedTextField(
-                    value = activePoint.density,
-                    onValueChange = { v -> updateActivePoint { it.copy(density = v) } },
-                    modifier = Modifier.weight(1f),
-                    colors = fieldColors,
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.draft_edit_density)) },
-                    shape = MaterialTheme.shapes.small
+                    shape = MaterialTheme.shapes.medium
                 )
                 OutlinedTextField(
                     value = activePoint.tempC,
-                    onValueChange = { v -> updateActivePoint { it.copy(tempC = v) } },
-                    modifier = Modifier.weight(0.75f),
+                    onValueChange = { v ->
+                        updateActivePoint { current ->
+                            recalculateByDriver(
+                                point = current.copy(tempC = v),
+                                driver = activeDriver,
+                                productRaw = oilType,
+                                dataset = calibrationDataset,
+                                tank = tankSpec
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("draft_edit_temp_input"),
                     colors = fieldColors,
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     label = { Text(stringResource(R.string.draft_edit_temp)) },
-                    shape = MaterialTheme.shapes.small
+                    shape = MaterialTheme.shapes.medium
                 )
             }
 

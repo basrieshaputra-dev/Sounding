@@ -75,7 +75,7 @@ class CalibrationEngineTest {
         assertTrue(waText.contains("T.50"))
         assertTrue(waText.contains("CBS Texturizing"))
         assertTrue(waText.contains("Input Manual"))
-        assertTrue(waText.contains("18500 kg (18.5 Ton)"))
+        assertTrue(waText.contains("18.500 kg (18.5 Ton)"))
     }
 
     @Test
@@ -227,8 +227,27 @@ class CalibrationEngineTest {
         assertEquals((761.3 / 860.0).toFloat(), result.levelFillRatio, 1e-4f)
 
         val waText = SoundingFormatters.formatWhatsAppSummary(result)
-        assertTrue(waText.contains("T.171 | RBDPO"))
-        assertTrue(waText.contains("140439 kg (140.4 Ton)"))
+        assertEquals(
+            "T.171 | RBDPO | Sounding: 729.7 cm | Total M.U: 761.3 cm | Suhu: 50°C | Vol: 157.680 L | Stok: 140.439 kg (140.4 Ton)",
+            waText
+        )
+    }
+
+    @Test
+    fun formatsT172WhatsAppSummaryWithExactTotalMuAndThousandsSeparators() {
+        val dataset = loadDataset()
+        val t172 = dataset.tanks.first { it.id == "T.172" }
+        val result = CalibrationEngine.calculate(
+            dataset = dataset,
+            tank = t172,
+            product = "RBDPO",
+            sounding = 704.9,
+            temp = 55.0
+        )
+        assertEquals(
+            "T.172 | RBDPO | Sounding: 704.9 cm | Total M.U: 738.8 cm | Suhu: 55°C | Vol: 152.863 L | Stok: 135.668 kg (135.7 Ton)",
+            SoundingFormatters.formatWhatsAppSummary(result)
+        )
     }
 
     @Test
@@ -321,6 +340,64 @@ class CalibrationEngineTest {
             temp = 30.0
         )
         assertEquals(3.0, zeroSounding!!, 1e-6)
+    }
+
+    @Test
+    fun reverseCalculatesBottomZeroBelowMinTableWithoutZeroCollapse() {
+        val dataset = loadDataset()
+        val t171 = dataset.tanks.first { it.id == "T.171" }
+        val t174 = dataset.tanks.first { it.id == "T.174" }
+
+        // 150 kg RBDPO @ 50°C on T.171 (first row: 1 cm = 298 L) -> linear proportion ~0.57 cm (< 1 cm)
+        val belowMinHeight = CalibrationEngine.calculateSoundingFromStockKg(
+            dataset = dataset,
+            tank = t171,
+            product = "RBDPO",
+            targetStockKg = 150.0,
+            temp = 50.0,
+            tableLevelOverride = 0.0
+        )
+        assertNotNull(belowMinHeight)
+        assertEquals(0.57, belowMinHeight!!, 0.01)
+        assertEquals("0.57", SoundingFormatters.formatFixed(belowMinHeight, 2))
+
+        // Tiny positive 1 kg on T.174 (first row: 1 cm = 521 L) must never collapse to 0.00 cm
+        val tinyHeight = CalibrationEngine.calculateSoundingFromStockKg(
+            dataset = dataset,
+            tank = t174,
+            product = "RBDPO",
+            targetStockKg = 1.0,
+            temp = 50.0,
+            tableLevelOverride = 0.0
+        )
+        assertNotNull(tinyHeight)
+        assertTrue(tinyHeight!! >= 0.01)
+        assertEquals("0.01", SoundingFormatters.formatFixed(tinyHeight, 2))
+
+        // Above minimum table height in Bottom + 0 cm mode (500 kg on T.171 -> ~2.27 cm)
+        val aboveMinHeight = CalibrationEngine.calculateSoundingFromStockKg(
+            dataset = dataset,
+            tank = t171,
+            product = "RBDPO",
+            targetStockKg = 500.0,
+            temp = 50.0,
+            tableLevelOverride = 0.0
+        )
+        assertNotNull(aboveMinHeight)
+        assertEquals(2.27, aboveMinHeight!!, 0.01)
+        assertEquals("2.27", SoundingFormatters.formatFixed(aboveMinHeight, 2))
+
+        // Zero kg in Bottom + 0 cm mode stays exactly 0.00
+        val zeroBottom = CalibrationEngine.calculateSoundingFromStockKg(
+            dataset = dataset,
+            tank = t171,
+            product = "RBDPO",
+            targetStockKg = 0.0,
+            temp = 50.0,
+            tableLevelOverride = 0.0
+        )
+        assertEquals(0.0, zeroBottom!!, 1e-6)
+        assertEquals("0.00", SoundingFormatters.formatFixed(zeroBottom, 2))
     }
 
     @Test

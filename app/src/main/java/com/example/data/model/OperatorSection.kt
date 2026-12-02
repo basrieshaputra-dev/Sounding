@@ -1,5 +1,6 @@
 package com.example.data.model
 
+import androidx.annotation.DrawableRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.Factory
@@ -7,19 +8,22 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.R
 import java.util.Locale
 
 enum class OperatorSection(
     val id: String,
     val label: String,
     val icon: ImageVector,
-    val isAvailable: Boolean
+    val isAvailable: Boolean,
+    @DrawableRes val iconRes: Int? = null
 ) {
     PREBLEND(
         id = "PREBLEND",
         label = "Preblend",
         icon = Icons.Outlined.Storage,
-        isAvailable = true
+        isAvailable = true,
+        iconRes = R.drawable.ic_preblend_tank
     ),
     PROSES(
         id = "PROSES",

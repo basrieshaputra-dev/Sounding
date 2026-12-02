@@ -1,6 +1,12 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
+import android.os.Build
+import android.os.PersistableBundle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -27,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -35,6 +42,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -77,7 +85,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.BuildConfig
 import com.example.R
+import com.example.data.firebase.AppCheckInitializer
 import com.example.data.photoreport.PhotoImageCompressor
 import com.example.data.photoreport.PhotoReportJobStatus
 import com.example.data.photoreport.PhotoReportOcrWorker
@@ -526,6 +536,116 @@ fun PhotoReportQuickCheckScreen(
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.padding(12.dp)
                                             )
+                                        }
+
+                                        if (BuildConfig.DEBUG) {
+                                            var displayedDebugToken by remember(record.id) {
+                                                mutableStateOf<String?>(null)
+                                            }
+                                            val clipLabel = stringResource(R.string.photo_report_debug_token_clip_label)
+                                            val copiedMessage = stringResource(R.string.photo_report_debug_token_copied)
+                                            val missingMessage = stringResource(R.string.photo_report_debug_token_missing)
+
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val token = AppCheckInitializer.readDebugToken(context)
+                                                    if (token != null) {
+                                                        displayedDebugToken = token
+                                                        runCatching {
+                                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                            val clip = ClipData.newPlainText(clipLabel, token).apply {
+                                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                                    description.extras = PersistableBundle().apply {
+                                                                        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                                                    }
+                                                                }
+                                                            }
+                                                            clipboard?.setPrimaryClip(clip)
+                                                        }
+                                                        scope.launch {
+                                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                                            snackbarHostState.showSnackbar(
+                                                                message = copiedMessage,
+                                                                duration = SnackbarDuration.Short
+                                                            )
+                                                        }
+                                                    } else {
+                                                        displayedDebugToken = null
+                                                        scope.launch {
+                                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                                            snackbarHostState.showSnackbar(
+                                                                message = missingMessage,
+                                                                duration = SnackbarDuration.Long
+                                                            )
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 56.dp)
+                                                    .testTag("quick_check_copy_debug_token_button"),
+                                                shape = RoundedCornerShape(16.dp),
+                                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurface),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = MaterialTheme.colorScheme.surface,
+                                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.ContentCopy,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    text = stringResource(R.string.photo_report_action_copy_debug_token),
+                                                    style = MaterialTheme.typography.titleSmall.copy(
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    )
+                                                )
+                                            }
+
+                                            val tokenToShow = displayedDebugToken
+                                            if (tokenToShow != null) {
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("quick_check_debug_token_card"),
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = MaterialTheme.colorScheme.surface,
+                                                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline)
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(12.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = stringResource(R.string.photo_report_debug_token_label),
+                                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                                fontWeight = FontWeight.Bold
+                                                            ),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                        SelectionContainer {
+                                                            Text(
+                                                                text = tokenToShow,
+                                                                style = MonoTypography.detailValue.copy(
+                                                                    fontSize = 14.sp,
+                                                                    lineHeight = 20.sp,
+                                                                    fontWeight = FontWeight.Bold
+                                                                ),
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                                modifier = Modifier.testTag("quick_check_debug_token_text")
+                                                            )
+                                                        }
+                                                        Text(
+                                                            text = stringResource(R.string.photo_report_debug_token_register_hint),
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                     Button(

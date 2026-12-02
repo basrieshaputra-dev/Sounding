@@ -60,7 +60,11 @@ data class SoundingCalculation(
     val warnings: List<String>,
     val fillRatio: Float,
     val levelFillRatio: Float,
-    val levelFillPercent: Double
+    val levelFillPercent: Double,
+    val isBottomZeroMode: Boolean = false,
+    val isBelowTableMin: Boolean = false,
+    val minTableHeightCm: Int = 0,
+    val isManualStockOverride: Boolean = false
 ) {
     /** Temperature-corrected volume in liters: Total Volume (L) × VCF. */
     val correctedVol: Double

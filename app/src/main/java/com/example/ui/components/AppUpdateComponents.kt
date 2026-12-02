@@ -306,111 +306,151 @@ fun AboutAppUpdateCard(
     installedVersionLabel: String,
     onCheckForUpdate: () -> Unit,
     onDownloadUpdate: (GitHubReleaseInfo) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    embedded: Boolean = false
 ) {
     val extras = SoundingThemeExtras.colors
     val release = updateState.availableRelease
+    val resolvedVersion = installedVersionLabel.ifBlank { updateState.currentVersionLabel }
+    val repoPath = "${AppUpdateChecker.GITHUB_OWNER}/${AppUpdateChecker.GITHUB_REPO}"
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("about_update_card"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = if (extras.isDark || updateState.hasUpdate) {
-            BorderStroke(
-                width = 1.dp,
-                color = if (updateState.hasUpdate) extras.sagePrimary else extras.cardBorder
-            )
-        } else null,
-        shadowElevation = if (extras.isDark) 0.dp else 1.5.dp
-    ) {
+    val content: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .then(if (embedded) Modifier.testTag("about_update_card") else Modifier.padding(14.dp)),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Compact Header Row: Title + Installed Version Badge
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(4.dp)
-                        .height(20.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (updateState.hasUpdate) extras.leafAccentReadable else extras.interactiveAccent)
-                )
-                Icon(
-                    imageVector = Icons.Filled.SystemUpdate,
-                    contentDescription = null,
-                    tint = if (updateState.hasUpdate) extras.leafAccentReadable else extras.interactiveAccent,
-                    modifier = Modifier.size(19.dp)
-                )
-                Text(
-                    text = stringResource(R.string.about_section_update),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.5.dp)
+                            .height(17.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (updateState.hasUpdate) extras.leafAccentReadable else extras.interactiveAccent)
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.SystemUpdate,
+                        contentDescription = null,
+                        tint = if (updateState.hasUpdate) extras.leafAccentReadable else extras.interactiveAccent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.about_section_update),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = extras.innerContainer,
+                    border = BorderStroke(1.dp, extras.cardBorder)
+                ) {
+                    Text(
+                        text = resolvedVersion,
+                        style = MonoTypography.badge.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
 
-            // Version & Repository info box
+            // Repo + Check Update button side-by-side in a tight inner container
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = extras.innerContainer
+                shape = RoundedCornerShape(13.dp),
+                color = extras.innerContainer,
+                border = BorderStroke(1.dp, extras.cardBorder)
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(start = 11.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.about_update_installed_label),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = installedVersionLabel.ifBlank { updateState.currentVersionLabel },
-                            style = MonoTypography.badge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    HorizontalDivider(color = extras.cardBorder)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.about_update_repo_label),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                         Text(
-                            text = "${AppUpdateChecker.GITHUB_OWNER}/${AppUpdateChecker.GITHUB_REPO}",
-                            style = MonoTypography.badge,
+                            text = repoPath,
+                            style = MonoTypography.badge.copy(fontSize = 11.5.sp),
                             color = extras.interactiveAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+
+                    OutlinedButton(
+                        onClick = onCheckForUpdate,
+                        enabled = !updateState.isChecking,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("about_check_update_button"),
+                        shape = RoundedCornerShape(11.dp),
+                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
+                        border = BorderStroke(1.dp, extras.sagePrimary.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = extras.sagePrimary
+                        )
+                    ) {
+                        if (updateState.isChecking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = extras.interactiveAccent
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.update_action_checking),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(R.string.update_action_check_now),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
 
-            // Live status strip
+            // Compact live status strip
             val statusText = when (updateState.status) {
                 AppUpdateStatus.IDLE -> stringResource(R.string.about_update_status_idle)
                 AppUpdateStatus.CHECKING -> stringResource(R.string.about_update_status_checking)
@@ -448,16 +488,16 @@ fun AboutAppUpdateCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("about_update_status_box"),
-                shape = MaterialTheme.shapes.medium,
+                shape = RoundedCornerShape(10.dp),
                 color = statusContainerColor,
                 border = BorderStroke(1.dp, statusBorderColor)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     val statusIcon = when (updateState.status) {
                         AppUpdateStatus.UPDATE_AVAILABLE -> Icons.Filled.NewReleases
@@ -469,13 +509,14 @@ fun AboutAppUpdateCard(
                         imageVector = statusIcon,
                         contentDescription = null,
                         tint = statusTextColor,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = statusText,
                         style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
-                            lineHeight = 18.sp
+                            lineHeight = 15.sp
                         ),
                         color = statusTextColor,
                         modifier = Modifier.weight(1f)
@@ -488,9 +529,10 @@ fun AboutAppUpdateCard(
                     onClick = { onDownloadUpdate(release) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 50.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("about_download_update_button"),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = extras.sagePrimary,
                         contentColor = extras.onSagePrimary
@@ -499,53 +541,38 @@ fun AboutAppUpdateCard(
                     Icon(
                         imageVector = Icons.Filled.Download,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.update_action_download_apk),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 }
             }
+        }
+    }
 
-            OutlinedButton(
-                onClick = onCheckForUpdate,
-                enabled = !updateState.isChecking,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 50.dp)
-                    .testTag("about_check_update_button"),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, extras.sagePrimary.copy(alpha = 0.6f)),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = extras.sagePrimary
+    if (embedded) {
+        Box(modifier = modifier.fillMaxWidth()) {
+            content()
+        }
+    } else {
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("about_update_card"),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = if (extras.isDark || updateState.hasUpdate) {
+                BorderStroke(
+                    width = 1.dp,
+                    color = if (updateState.hasUpdate) extras.sagePrimary else extras.cardBorder
                 )
-            ) {
-                if (updateState.isChecking) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = extras.interactiveAccent
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.update_action_checking),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.update_action_check_now),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                    )
-                }
-            }
+            } else null,
+            shadowElevation = if (extras.isDark) 0.dp else 1.5.dp
+        ) {
+            content()
         }
     }
 }

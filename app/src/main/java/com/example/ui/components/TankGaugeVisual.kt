@@ -81,8 +81,8 @@ fun VerticalCylinderTankDiagram(
     val animatedFill by animateFloatAsState(
         targetValue = calc.levelFillRatio.coerceIn(0f, 1f),
         animationSpec = spring(
-            dampingRatio = 0.78f,
-            stiffness = Spring.StiffnessLow
+            dampingRatio = 0.80f,
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "cylinder_liquid_level"
     )

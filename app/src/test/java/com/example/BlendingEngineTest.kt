@@ -51,6 +51,13 @@ class BlendingEngineTest {
         assertEquals(65.0, last.standardRpsPercent, 1e-6)
         assertEquals(40.00, last.typicalIvMin, 1e-6)
         assertEquals(41.00, last.typicalIvMax, 1e-6)
+
+        val defaultSpec = BlendingEngine.defaultShorteningSpec
+        assertEquals("sh_36_39", defaultSpec.id)
+        assertEquals("Shortening 36 - 39", defaultSpec.name)
+        assertEquals(98.0, defaultSpec.standardRpoPercent, 1e-6)
+        assertEquals(2.0, defaultSpec.standardRpsPercent, 1e-6)
+        assertEquals("51.50 - 52.50", defaultSpec.typicalIvRangeLabel)
     }
 
     @Test

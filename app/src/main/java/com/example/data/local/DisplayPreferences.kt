@@ -23,7 +23,11 @@ enum class AppThemeMode {
 enum class AccentColorScheme {
     EMERALD_LUXURY,
     HIGH_CONTRAST_FIELD,
-    DIM_NIGHT_SHIFT;
+    DIM_NIGHT_SHIFT,
+    ROYAL_SAPPHIRE_PLATINUM,
+    OBSIDIAN_GOLD,
+    BURGUNDY_VELVET_ROSE_GOLD,
+    IMPERIAL_JADE_BRONZE;
 
     companion object {
         fun fromStored(raw: String?): AccentColorScheme {

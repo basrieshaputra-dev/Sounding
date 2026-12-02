@@ -39,6 +39,19 @@ object CalibrationEngine {
     private val DEFAULT_FAVORITE_RANK: Map<String, Int> =
         DEFAULT_FAVORITE_PRODUCTS.withIndex().associate { (index, name) -> name to index }
 
+    val BOTTOM_ZERO_SUPPORTED_TANKS: Set<String> = setOf(
+        "T.171",
+        "T.172",
+        "T.173",
+        "T.174",
+        "T.176",
+        "T.177"
+    )
+
+    fun supportsBottomZeroMode(tankId: String?): Boolean {
+        return tankId?.trim()?.uppercase() in BOTTOM_ZERO_SUPPORTED_TANKS
+    }
+
     fun normalizeProductName(raw: String): String {
         val trimmed = raw.trim()
         return LEGACY_PRODUCT_NAME_MAP[trimmed] ?: trimmed
@@ -288,24 +301,31 @@ object CalibrationEngine {
         tank: TankSpec,
         product: String,
         sounding: Double,
-        temp: Double
+        temp: Double,
+        tableLevelOverride: Double? = null,
+        isBottomZeroMode: Boolean = false,
+        manualStockOverrideKg: Long? = null
     ): SoundingCalculation {
-        val highLevel = sounding + tank.tableLevel
+        val effectiveTableLevel = tableLevelOverride ?: tank.tableLevel
+        val highLevel = sounding + effectiveTableLevel
         val table = dataset.calibrationTables[tank.calTable]
         val entries = table?.entries.orEmpty()
         val sortedKeys = table?.sortedKeys.orEmpty()
+        val minTableHeight = sortedKeys.firstOrNull() ?: 0
 
         var baseVol = 0.0
         var diffPerCm = 0.0
         var baseHeight = 0
         var fractionCm = 0.0
+        var isBelowTableMin = false
         val warnings = mutableListOf<String>()
 
         if (highLevel < 0.0) {
+            isBelowTableMin = true
             warnings.add(
                 String.format(
                     Locale.US,
-                    "High Level negatif (%.2f cm), volume dianggap 0 L.",
+                    "High Level negatif (%.2f cm), volume dianggap 0 L. Total Stock (kg) dapat disesuaikan manual.",
                     highLevel
                 )
             )
@@ -321,7 +341,16 @@ object CalibrationEngine {
                 val minKey = sortedKeys.first()
                 val maxKey = sortedKeys.last()
                 if (baseHeight < minKey) {
-                    warnings.add("Tinggi di bawah batas minimum tabel kalibrasi ($minKey cm).")
+                    isBelowTableMin = true
+                    warnings.add(
+                        String.format(
+                            Locale.US,
+                            "Tinggi (%.2f cm) di bawah batas minimum tabel tercetak %s (%d cm). Volume tabel 0 L; Total Stock (kg) dapat disesuaikan manual.",
+                            highLevel,
+                            tank.id,
+                            minKey
+                        )
+                    )
                 } else {
                     var matched = minKey
                     for (k in sortedKeys) {
@@ -347,7 +376,13 @@ object CalibrationEngine {
         }
 
         val vcf = ((temp - tank.tRef) * THERMAL_EXPANSION_COEFF) + 1.0
-        val stockKg = (totalVol * vcf * density).roundToLong()
+        val computedStockKg = (totalVol * vcf * density).roundToLong()
+        val applyManualOverride = isBelowTableMin && manualStockOverrideKg != null
+        val stockKg = if (applyManualOverride) {
+            manualStockOverrideKg!!.coerceAtLeast(0L)
+        } else {
+            computedStockKg
+        }
         val stockTon = stockKg / 1000.0
 
         val maxTableHeight = sortedKeys.lastOrNull() ?: 900
@@ -373,7 +408,7 @@ object CalibrationEngine {
             maxTableVolL = maxTableVol,
             product = normalizedProduct,
             sounding = sounding,
-            tableLevel = tank.tableLevel,
+            tableLevel = effectiveTableLevel,
             highLevel = highLevel,
             baseHeight = baseHeight,
             baseVol = baseVol,
@@ -390,7 +425,11 @@ object CalibrationEngine {
             warnings = warnings,
             fillRatio = fillRatio,
             levelFillRatio = levelFillRatio,
-            levelFillPercent = levelFillPercent
+            levelFillPercent = levelFillPercent,
+            isBottomZeroMode = isBottomZeroMode,
+            isBelowTableMin = isBelowTableMin,
+            minTableHeightCm = minTableHeight,
+            isManualStockOverride = applyManualOverride
         )
     }
 
@@ -404,7 +443,8 @@ object CalibrationEngine {
         tank: TankSpec,
         product: String,
         targetStockKg: Double,
-        temp: Double
+        temp: Double,
+        tableLevelOverride: Double? = null
     ): Double? {
         if (tank.isManualKg || !targetStockKg.isFinite() || targetStockKg < 0.0) return null
         val table = dataset.calibrationTables[tank.calTable] ?: return null
@@ -418,7 +458,8 @@ object CalibrationEngine {
 
         val targetTotalVol = targetStockKg / factor
         val highLevel = findHighLevelForVolume(table, targetTotalVol)
-        val rawSounding = highLevel - tank.tableLevel
+        val effectiveTableLevel = tableLevelOverride ?: tank.tableLevel
+        val rawSounding = highLevel - effectiveTableLevel
         val rounded = (rawSounding * 100.0).roundToLong() / 100.0
         return if (rounded == 0.0) 0.0 else rounded
     }
@@ -463,11 +504,15 @@ object CalibrationEngine {
         }
 
         if (targetTotalVol < firstEntry.baseVol) {
-            return if (firstEntry.baseVol > 0.0) {
+            if (firstKey <= 0) {
+                return 0.0
+            }
+            val linearHeight = if (firstEntry.baseVol > 0.0) {
                 (targetTotalVol / firstEntry.baseVol) * firstKey.toDouble()
             } else {
                 firstKey.toDouble()
             }
+            return linearHeight.coerceAtLeast(0.01)
         }
 
         if (targetTotalVol >= lastEntry.baseVol) {

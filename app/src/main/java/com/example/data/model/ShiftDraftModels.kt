@@ -3,6 +3,8 @@ package com.example.data.model
 import com.example.data.CalibrationEngine
 import com.example.data.local.SoundingLogEntity
 import com.example.util.SoundingFormatters
+import java.util.Calendar
+import java.util.TimeZone
 
 enum class DraftSubTab {
     SUMMARY_TF,
@@ -12,6 +14,51 @@ enum class DraftSubTab {
 enum class TankGroup(val label: String) {
     PREBLEND("PREBLEND"),
     TOWERTANK("TOWERTANK & T.50")
+}
+
+enum class DraftShiftOption(
+    val id: String,
+    val label: String,
+    val startHour: Int,
+    val startMinute: Int,
+    val durationHours: Int,
+    val startDayOffset: Int = 0
+) {
+    PAGI(id = "PAGI", label = "Pagi", startHour = 8, startMinute = 0, durationHours = 8, startDayOffset = 0),
+    SORE(id = "SORE", label = "Sore", startHour = 16, startMinute = 0, durationHours = 8, startDayOffset = 0),
+    MALAM(id = "MALAM", label = "Malam", startHour = 0, startMinute = 0, durationHours = 8, startDayOffset = 1),
+    D(id = "D", label = "D", startHour = 8, startMinute = 0, durationHours = 12, startDayOffset = 0),
+    N(id = "N", label = "N", startHour = 20, startMinute = 0, durationHours = 12, startDayOffset = 0);
+
+    val endHour: Int
+        get() = (startHour + durationHours) % 24
+
+    val endsNextDay: Boolean
+        get() = startDayOffset > 0 || (startHour + durationHours) >= 24
+
+    val formattedStartTime: String
+        get() = String.format(java.util.Locale.US, "%02d:%02d", startHour, startMinute)
+
+    val formattedEndTime: String
+        get() = String.format(java.util.Locale.US, "%02d:%02d", endHour, startMinute)
+
+    val formattedTimeRange: String
+        get() = if (endsNextDay) {
+            "$formattedStartTime – $formattedEndTime (H+1)"
+        } else {
+            "$formattedStartTime – $formattedEndTime"
+        }
+
+    companion object {
+        fun fromRaw(raw: String?): DraftShiftOption? {
+            val cleaned = raw?.trim().orEmpty()
+            if (cleaned.isEmpty()) return null
+            return entries.firstOrNull {
+                it.id.equals(cleaned, ignoreCase = true) ||
+                    it.label.equals(cleaned, ignoreCase = true)
+            }
+        }
+    }
 }
 
 data class SoundingPointDraft(
@@ -48,6 +95,9 @@ data class ShiftReportDraft(
     val dateLabel: String = "",
     val timeLabel: String = "",
     val operatorName: String = "",
+    val shiftName: String = "",
+    val shiftStartEpochMs: Long = 0L,
+    val editDeadlineEpochMs: Long = 0L,
     val nbNote: String = "",
     val transfers: List<TransferLogItem> = emptyList(),
     val tankRows: List<TankShiftDraftRow> = emptyList()
@@ -55,9 +105,63 @@ data class ShiftReportDraft(
 
 object ShiftDraftEngine {
 
+    private const val MILLIS_PER_HOUR = 3_600_000L
+
     val PREBLEND_TANKS = listOf("T.101", "T.111", "T.102", "T.112", "T.121", "T.122")
     val TOWERTANK_TANKS = listOf("T.171", "T.172", "T.173", "T.174", "T.176", "T.177", "T.50")
     val ALL_STANDARD_TANKS = PREBLEND_TANKS + TOWERTANK_TANKS
+
+    fun computeShiftWindow(
+        dateLabel: String,
+        shiftName: String,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Pair<Long, Long> {
+        val shift = DraftShiftOption.fromRaw(shiftName) ?: return 0L to 0L
+        val dateUtcMillis = SoundingFormatters.parseReportDateToUtcMillis(dateLabel)
+            ?: return 0L to 0L
+        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = dateUtcMillis
+        }
+        val localStart = Calendar.getInstance(timeZone).apply {
+            clear()
+            set(
+                utcCal.get(Calendar.YEAR),
+                utcCal.get(Calendar.MONTH),
+                utcCal.get(Calendar.DAY_OF_MONTH),
+                shift.startHour,
+                shift.startMinute,
+                0
+            )
+            set(Calendar.MILLISECOND, 0)
+            if (shift.startDayOffset != 0) {
+                add(Calendar.DAY_OF_MONTH, shift.startDayOffset)
+            }
+        }
+        val startMs = localStart.timeInMillis
+        val localEnd = (localStart.clone() as Calendar).apply {
+            add(Calendar.HOUR_OF_DAY, shift.durationHours)
+        }
+        val deadlineMs = localEnd.timeInMillis
+        return startMs to deadlineMs
+    }
+
+    fun resolveEditDeadlineEpochMs(
+        draft: ShiftReportDraft,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Long {
+        val (_, computedDeadline) = computeShiftWindow(draft.dateLabel, draft.shiftName, timeZone)
+        if (computedDeadline > 0L) return computedDeadline
+        return draft.editDeadlineEpochMs.coerceAtLeast(0L)
+    }
+
+    fun isDraftEditLocked(
+        draft: ShiftReportDraft,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Boolean {
+        val deadlineMs = resolveEditDeadlineEpochMs(draft, timeZone)
+        return deadlineMs > 0L && nowEpochMs > deadlineMs
+    }
 
     fun createInitialDraft(
         logs: List<SoundingLogEntity>,
@@ -70,9 +174,12 @@ object ShiftDraftEngine {
             buildTankRowFromLogs(tankId = tankId, group = group, tankLogsNewestFirst = logs.filter { it.tankId == tankId })
         }
         return ShiftReportDraft(
-            dateLabel = SoundingFormatters.formatReportDate(refEpoch),
+            dateLabel = "",
             timeLabel = SoundingFormatters.formatLocalTime(refEpoch),
-            operatorName = defaultOperator,
+            operatorName = "",
+            shiftName = "",
+            shiftStartEpochMs = 0L,
+            editDeadlineEpochMs = 0L,
             nbNote = "",
             transfers = emptyList(),
             tankRows = initialRows
@@ -106,14 +213,12 @@ object ShiftDraftEngine {
         }
 
         val refEpoch = logs.firstOrNull()?.createdAtEpochMs?.takeIf { it > 0L } ?: System.currentTimeMillis()
-        val resolvedDate = current.dateLabel.ifBlank { SoundingFormatters.formatReportDate(refEpoch) }
         val resolvedTime = current.timeLabel.ifBlank { SoundingFormatters.formatLocalTime(refEpoch) }
-        val resolvedOperator = current.operatorName.ifBlank { defaultOperator }
 
         return current.copy(
-            dateLabel = resolvedDate,
+            dateLabel = current.dateLabel,
             timeLabel = resolvedTime,
-            operatorName = resolvedOperator,
+            operatorName = current.operatorName,
             tankRows = updatedRows
         )
     }

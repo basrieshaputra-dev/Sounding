@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,12 +84,8 @@ import com.example.data.local.DisplaySettingsState
 import com.example.data.local.JpgReportFontSize
 import com.example.data.local.LayoutDensity
 import com.example.data.local.NavGradientSpeed
-import com.example.ui.theme.AmberGold
-import com.example.ui.theme.AmberGoldBright
-import com.example.ui.theme.EmeraldFresh
 import com.example.ui.theme.MonoTypography
 import com.example.ui.theme.SoundingThemeExtras
-import com.example.ui.theme.TealFresh
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -200,6 +197,46 @@ fun DisplaySettingsScreen(
                                 onUpdateSettings { it.copy(accentScheme = AccentColorScheme.DIM_NIGHT_SHIFT) }
                             },
                             testTag = "setting_accent_dim_night"
+                        )
+                        AccentSchemeOptionCard(
+                            title = stringResource(R.string.display_accent_royal_sapphire_title),
+                            description = stringResource(R.string.display_accent_royal_sapphire_desc),
+                            swatches = listOf(Color(0xFF0F2342), Color(0xFF1D56A8), Color(0xFFCBD5E1)),
+                            selected = settings.accentScheme == AccentColorScheme.ROYAL_SAPPHIRE_PLATINUM,
+                            onClick = {
+                                onUpdateSettings { it.copy(accentScheme = AccentColorScheme.ROYAL_SAPPHIRE_PLATINUM) }
+                            },
+                            testTag = "setting_accent_royal_sapphire"
+                        )
+                        AccentSchemeOptionCard(
+                            title = stringResource(R.string.display_accent_obsidian_gold_title),
+                            description = stringResource(R.string.display_accent_obsidian_gold_desc),
+                            swatches = listOf(Color(0xFF141414), Color(0xFFC69749), Color(0xFFF3D078)),
+                            selected = settings.accentScheme == AccentColorScheme.OBSIDIAN_GOLD,
+                            onClick = {
+                                onUpdateSettings { it.copy(accentScheme = AccentColorScheme.OBSIDIAN_GOLD) }
+                            },
+                            testTag = "setting_accent_obsidian_gold"
+                        )
+                        AccentSchemeOptionCard(
+                            title = stringResource(R.string.display_accent_burgundy_velvet_title),
+                            description = stringResource(R.string.display_accent_burgundy_velvet_desc),
+                            swatches = listOf(Color(0xFF3B1222), Color(0xFF8C2D4F), Color(0xFFE6A49C)),
+                            selected = settings.accentScheme == AccentColorScheme.BURGUNDY_VELVET_ROSE_GOLD,
+                            onClick = {
+                                onUpdateSettings { it.copy(accentScheme = AccentColorScheme.BURGUNDY_VELVET_ROSE_GOLD) }
+                            },
+                            testTag = "setting_accent_burgundy_velvet"
+                        )
+                        AccentSchemeOptionCard(
+                            title = stringResource(R.string.display_accent_imperial_jade_title),
+                            description = stringResource(R.string.display_accent_imperial_jade_desc),
+                            swatches = listOf(Color(0xFF1A3636), Color(0xFF366863), Color(0xFFC89D66)),
+                            selected = settings.accentScheme == AccentColorScheme.IMPERIAL_JADE_BRONZE,
+                            onClick = {
+                                onUpdateSettings { it.copy(accentScheme = AccentColorScheme.IMPERIAL_JADE_BRONZE) }
+                            },
+                            testTag = "setting_accent_imperial_jade"
                         )
                     }
 
@@ -831,7 +868,12 @@ private fun DisplayLivePreviewCard(settings: DisplaySettingsState) {
                             if (settings.navGradientEnabled) {
                                 Modifier.background(
                                     Brush.horizontalGradient(
-                                        listOf(EmeraldFresh, TealFresh, AmberGold, AmberGoldBright)
+                                        listOf(
+                                            extras.emeraldAccent,
+                                            extras.tealAccent,
+                                            extras.amberAccent,
+                                            extras.headerSubtitleAccent
+                                        )
                                     )
                                 )
                             } else {
@@ -1014,6 +1056,11 @@ private fun AccentSchemeOptionCard(
                             .size(16.dp)
                             .clip(CircleShape)
                             .background(swatch)
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                                shape = CircleShape
+                            )
                     )
                 }
             }

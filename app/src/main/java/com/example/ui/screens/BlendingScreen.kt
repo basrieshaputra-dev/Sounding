@@ -105,11 +105,8 @@ fun BlendingScreen(
     val extras = SoundingThemeExtras.colors
     val scrollState = rememberScrollState()
 
-    // Step 1: Selected Shortening Melting Point (default: Shortening 42 - 45)
-    val defaultSpec = remember {
-        BlendingEngine.SHORTENING_SPECS.firstOrNull { it.id == "sh_42_45" }
-            ?: BlendingEngine.SHORTENING_SPECS.first()
-    }
+    // Step 1: Selected Shortening Melting Point (default: Shortening 36 - 39)
+    val defaultSpec = remember { BlendingEngine.defaultShorteningSpec }
     var selectedSpec by remember { mutableStateOf(defaultSpec) }
     var showSpecPicker by remember { mutableStateOf(false) }
 
@@ -767,55 +764,70 @@ fun BlendingScreen(
                     subtitle = stringResource(R.string.blending_step3_subtitle)
                 )
 
-                // Quick Total Batch Preset Pill Chips
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Quick Total Batch Preset Pill Chips (45 – 80 Ton in 2 neat rows of 4)
+                val presetRows = remember {
+                    listOf(
+                        listOf(45, 50, 55, 60),
+                        listOf(65, 70, 75, 80)
+                    )
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val presets = listOf(
-                        5_000.0 to "5 Ton",
-                        10_000.0 to "10 Ton",
-                        20_000.0 to "20 Ton",
-                        30_000.0 to "30 Ton",
-                        50_000.0 to "50 Ton"
-                    )
-                    presets.forEach { (presetKg, label) ->
-                        val isSelected = abs(quantities.totalKg - presetKg) < 0.5 && quantities.totalKg > 0.0
-                        Surface(
-                            modifier = Modifier
-                                .heightIn(min = 38.dp)
-                                .clip(BlendingPillShape)
-                                .clickable {
-                                    recalcFromSource(
-                                        source = QuantityInputSource.TOTAL,
-                                        rawText = presetKg.toLong().toString()
-                                    )
-                                }
-                                .testTag("blending_preset_${presetKg.toLong()}"),
-                            shape = BlendingPillShape,
-                            color = if (isSelected) {
-                                extras.amberAccent
-                            } else if (extras.isDark) {
-                                extras.innerContainer
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                            border = BorderStroke(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) extras.amberAccent else MaterialTheme.colorScheme.outline
-                            )
+                    presetRows.forEach { rowTons ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MonoTypography.badge.copy(
-                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
-                                    ),
-                                    color = if (isSelected) extras.onAmberAccent else MaterialTheme.colorScheme.onSurface
-                                )
+                            rowTons.forEach { ton ->
+                                val presetKg = ton * 1_000.0
+                                val label = "$ton Ton"
+                                val isSelected = abs(quantities.totalKg - presetKg) < 0.5 && quantities.totalKg > 0.0
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 40.dp)
+                                        .clip(BlendingPillShape)
+                                        .clickable {
+                                            recalcFromSource(
+                                                source = QuantityInputSource.TOTAL,
+                                                rawText = presetKg.toLong().toString()
+                                            )
+                                        }
+                                        .testTag("blending_preset_${presetKg.toLong()}"),
+                                    shape = BlendingPillShape,
+                                    color = if (isSelected) {
+                                        extras.amberAccent
+                                    } else if (extras.isDark) {
+                                        extras.innerContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    },
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) extras.amberAccent else MaterialTheme.colorScheme.outline
+                                    )
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MonoTypography.badge.copy(
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                            ),
+                                            color = if (isSelected) extras.onAmberAccent else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

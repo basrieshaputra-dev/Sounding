@@ -470,7 +470,7 @@ private fun OperatorHomeHeader(
                             )
                             Text(
                                 text = stringResource(
-                                    if (isOnlineRealtime) R.string.status_online_realtime else R.string.status_offline_local
+                                    if (isOnlineRealtime) R.string.status_online_header else R.string.status_offline_local
                                 ),
                                 style = MonoTypography.badge.copy(
                                     fontSize = 9.sp,
@@ -620,12 +620,22 @@ private fun OperatorSectionCard(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = section.icon,
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        val customIconRes = section.iconRes
+                        if (customIconRes != null) {
+                            Icon(
+                                painter = painterResource(id = customIconRes),
+                                contentDescription = null,
+                                tint = iconTint,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = section.icon,
+                                contentDescription = null,
+                                tint = iconTint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
 

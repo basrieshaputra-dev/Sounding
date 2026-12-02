@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">E - TXT</string>
     <string name="app_header_title">E - TXT</string>
+    <string name="app_header_byline">By : Basri_syaputra</string>
+    <string name="app_header_main_subtitle">Texturizing Database</string>
     <string name="app_header_subtitle">FAC - SPECIALTY FATS - TEXTURIZING</string>
     <string name="app_header_credit">App By. Basri syaputra ID 11536</string>
     <string name="splash_deployed_label">Built &amp; Deployed by</string>
@@ -22,6 +24,15 @@
     <string name="label_product">Jenis Produk / Minyak</string>
     <string name="label_sounding">Sounding Level (cm)</string>
     <string name="placeholder_sounding">Contoh: 401 atau 729.7</string>
+    <string name="label_bottom_zero">Bottom + 0 cm</string>
+    <string name="placeholder_bottom_zero">0.0</string>
+    <string name="cd_bottom_zero_input">Input tinggi minyak Bottom + 0 cm dari dasar tangki</string>
+    <string name="cd_clear_bottom_zero">Hapus input Bottom + 0 cm</string>
+    <string name="detail_bottom_zero_mode">Mode Ukur</string>
+    <string name="detail_bottom_zero_value">Bottom + 0 cm (Dasar Tangki)</string>
+    <string name="label_below_table_manual_kg">Sesuaikan Total Stock (kg) Manual</string>
+    <string name="placeholder_below_table_manual_kg">Contoh: 150</string>
+    <string name="badge_below_table_min">Batas Minimum Tabel</string>
     <string name="label_temp">Suhu (°C)</string>
     <string name="placeholder_temp">cth: 50</string>
     <string name="tank_meta_format">Meja: %1$s cm • Ref: %2$s°C • Kap: %3$d Ton</string>
@@ -42,6 +53,11 @@
     <string name="tank_grid_manual_desc">Non-Kalibrasi • Input Manual</string>
     <string name="tank_grid_cap_pill">%1$d T</string>
     <string name="tank_grid_live_stock_format">Stok %1$s / %2$d T</string>
+    <string name="tank_group_preblend_short">Preblend</string>
+    <string name="tank_group_towertank_short">Towertank</string>
+    <string name="tank_group_legend_preblend">Preblend (T.101–T.122)</string>
+    <string name="tank_group_legend_towertank">Towertank &amp; T.50</string>
+    <string name="cd_tank_selected">Sedang dipilih</string>
     <string name="product_picker_title">Pilih jenis Produk Oil</string>
     <string name="placeholder_select_product">Pilih jenis Produk Oil</string>
     <string name="favorite_badge_label">Favorit</string>
@@ -86,8 +102,10 @@
     <string name="action_copy_wa">Salin WA</string>
     <string name="action_share_wa">Bagikan</string>
     <string name="empty_calc_title">Siap Menghitung Sounding</string>
-    <string name="empty_calc_hint">Pilih jenis Produk Oil dan masukkan angka Sounding Level (cm) untuk melihat diagram tangki dan hasil perhitungan otomatis.</string>
+    <string name="empty_calc_hint">Pilih Nomor Tangki, Jenis Produk Oil, masukkan Sounding Level (cm), dan Suhu (°C) untuk melihat diagram tangki dan hasil perhitungan otomatis.</string>
     <string name="empty_calc_need_product">Pilih jenis Produk Oil terlebih dahulu untuk menampilkan hasil perhitungan stok.</string>
+    <string name="empty_calc_need_sounding">Masukkan angka Sounding Level (cm) untuk menampilkan diagram tangki dan hasil perhitungan stok.</string>
+    <string name="empty_calc_need_temp">Pilih atau masukkan Suhu (°C) untuk menampilkan diagram tangki dan hasil perhitungan stok.</string>
     <string name="empty_manual_hint">Masukkan angka Input Manual Stok (kg) untuk mengonversi otomatis ke Ton dan menyimpan data T.50 ke rekap laporan.</string>
 
     <!-- History & Rekap -->
@@ -170,9 +188,13 @@
     <string name="about_feat_report_title">Laporan Harian</string>
     <string name="about_feat_report_desc">Simpan riwayat lokal, salin WA &amp; ekspor .JPG / CSV</string>
     <string name="about_section_about_app">Tentang Aplikasi</string>
+    <string name="about_section_overview_and_functions">Tentang &amp; Fungsi Aplikasi</string>
     <string name="about_paragraph_main">Aplikasi ini dirancang untuk mendukung ketepatan dan kecepatan proses sounding serta pencatatan stok harian pada tangki Preblend dan Towertank berdasarkan Sertifikat Kalibrasi PT. Insurindo Inter Services, lengkap dengan perhitungan otomatis Volume Tabel, Total Volume (L), Density, VCF, Total Stock (kg), Tonase (Ton), diagram tangki visual, dan ekspor laporan harian.</string>
+    <string name="about_paragraph_compact">Dirancang untuk mendukung seluruh sub-bagian di Texturizing Plant—Preblend, Proses, Karton Erector, Packaging, dan Tally—aplikasi ini memudahkan perhitungan teknis, menyediakan acuan database standar produksi, meminimalkan human error, mempercepat teknis pekerjaan, serta memperkuat monitoring kelancaran produksi.</string>
     <string name="about_highlight_offline">Berjalan 100% offline di perangkat Android tanpa ketergantungan jaringan di area lapangan.</string>
+    <string name="about_highlight_offline_compact">Berjalan 100% offline di lapangan tanpa ketergantungan jaringan.</string>
     <string name="about_highlight_reverse_calc">Perhitungan terintegrasi dengan tabel kalibrasi, density produk oil, dan faktor koreksi suhu (VCF) serta dukungan penyesuaian balik dari Total Stock (kg) ke Sounding Level (cm).</string>
+    <string name="about_highlight_reverse_compact">Terintegrasi tabel kalibrasi, density, VCF &amp; hitung balik Total Stock (kg) ↔ Sounding.</string>
     <string name="about_section_developer">Dikembangkan &amp; Dideploy Oleh</string>
     <string name="about_dev_label_name">Nama</string>
     <string name="about_dev_value_name">Basri Syaputra</string>
@@ -180,6 +202,8 @@
     <string name="about_dev_value_id">11536</string>
     <string name="about_dev_label_unit">Departement</string>
     <string name="about_dev_value_unit">FAC - SPECIALTY FATS - TEXTURIZING</string>
+    <string name="about_dev_dept_short">dept. Texturizing</string>
+    <string name="cd_developer_photo">Foto pengembang Basri Syaputra</string>
     <string name="about_dev_label_status">Status Rilis</string>
     <string name="about_dev_value_status">Versi Trial Operasional (100% Offline Android)</string>
 
@@ -232,6 +256,16 @@
     <string name="draft_header_identity_title">Identitas Laporan</string>
     <string name="draft_label_operator">Akun / Operator</string>
     <string name="draft_placeholder_operator">Contoh: basri, arif</string>
+    <string name="draft_placeholder_date">Pilih tanggal</string>
+    <string name="draft_date_picker_confirm">Pilih</string>
+    <string name="cd_draft_pick_date">Pilih hari dan tanggal laporan</string>
+    <string name="draft_label_shift">Shift</string>
+    <string name="cd_draft_select_shift">Pilih shift %1$s</string>
+    <string name="draft_shift_window_active">Berlaku %1$d jam • Batas edit s.d. %2$s</string>
+    <string name="draft_shift_window_wait_date">Berlaku %1$d jam (%2$s) • Pilih Hari &amp; Tanggal</string>
+    <string name="draft_edit_locked_title">Masa edit Shift %1$s telah berakhir</string>
+    <string name="draft_edit_locked_desc">Batas %1$d jam berakhir pada %2$s. Perubahan stok tangki, TF, catatan, dan simpan draft dikunci.</string>
+    <string name="msg_draft_edit_locked">Masa edit shift telah berakhir, perubahan draft dikunci.</string>
     <string name="draft_action_sync_history">Tarik Riwayat</string>
     <string name="draft_action_reset">Reset Draft</string>
     <string name="draft_action_export_jpg">Export Draft (.JPG)</string>
@@ -288,6 +322,8 @@
     <string name="cd_sync_history">Tarik ulang data dari Riwayat</string>
 
     <!-- Firebase Realtime Sync & Email Verification Auth -->
+    <string name="status_online">ONLINE</string>
+    <string name="status_online_header">ONLINE</string>
     <string name="status_online_realtime">ONLINE • REALTIME</string>
     <string name="status_offline_local">OFFLINE • LOKAL</string>
     <string name="status_pending_sync">Menunggu sinkronisasi cloud</string>
@@ -507,6 +543,9 @@
     <string name="msg_update_browser_failed">Tidak dapat membuka browser untuk mengunduh APK pada perangkat ini.</string>
     <string name="cd_dismiss_update_banner">Tutup notifikasi pembaruan</string>
     <string name="cd_temp_preset_format">Pilih cepat suhu %1$d derajat Celcius</string>
+    <string name="cd_quick_tank_chip_format">Pilih cepat tangki %1$s</string>
+    <string name="cd_quick_product_chip_format">Pilih cepat produk %1$s (%2$s)</string>
+    <string name="cd_reset_input">Reset input parameter sounding</string>
 
     <!-- Operator Section Home -->
     <string name="section_home_title">Pilih Bagian Operasional</string>
@@ -604,6 +643,12 @@
     <string name="cd_camera_toggle_flash">Aktifkan atau matikan lampu kilat kamera</string>
     <string name="photo_report_error_app_check_guidance">Token App Check gagal atau ditolak. Daftarkan debug token (untuk build debug) atau SHA-1 / SHA-256 fingerprint APK (untuk build release) di Firebase App Check Console, lalu ketuk Proses Ulang.</string>
     <string name="photo_report_error_app_check_tip">Panduan App Check: Pastikan debug token atau SHA fingerprint APK sudah terdaftar di Firebase Console → App Check. Status laporan tetap tersimpan sebagai DRAF dan foto Anda aman.</string>
+    <string name="photo_report_action_copy_debug_token">Salin Debug Token</string>
+    <string name="photo_report_debug_token_label">Debug Token Perangkat</string>
+    <string name="photo_report_debug_token_clip_label">App Check Debug Token</string>
+    <string name="photo_report_debug_token_copied">Debug token disalin</string>
+    <string name="photo_report_debug_token_missing">Token belum dibuat. Ketuk Proses Ulang sekali, lalu ketuk tombol ini lagi.</string>
+    <string name="photo_report_debug_token_register_hint">Daftarkan di Firebase Console → App Check → Apps → Manage debug tokens. Jangan bagikan token ini ke orang lain.</string>
     <string name="photo_report_error_firebase_unavailable">Layanan Firebase belum aktif pada perangkat ini. Pastikan konfigurasi Firebase tersedia lalu ketuk Proses Ulang.</string>
 
     <!-- Display Settings (Pengaturan Tampilan) -->
@@ -633,6 +678,14 @@
     <string name="display_accent_high_contrast_desc">Teks dan garis lebih tegas untuk keterbacaan di luar ruangan</string>
     <string name="display_accent_dim_night_title">Mode Malam Redup</string>
     <string name="display_accent_dim_night_desc">Nuansa gelap lebih lembut dan nyaman untuk shift malam</string>
+    <string name="display_accent_royal_sapphire_title">Royal Sapphire &amp; Platinum</string>
+    <string name="display_accent_royal_sapphire_desc">Biru safir elegan dengan aksen biru kristal &amp; perak platinum</string>
+    <string name="display_accent_obsidian_gold_title">Obsidian Gold</string>
+    <string name="display_accent_obsidian_gold_desc">Hitam obsidian pekat berpadu emas hangat eksklusif</string>
+    <string name="display_accent_burgundy_velvet_title">Burgundy Velvet &amp; Rose Gold</string>
+    <string name="display_accent_burgundy_velvet_desc">Merah marun beludru dengan sentuhan rose gold mewah</string>
+    <string name="display_accent_imperial_jade_title">Imperial Jade &amp; Bronze</string>
+    <string name="display_accent_imperial_jade_desc">Hijau giok dalam berpadu aksen perunggu hangat</string>
 
     <string name="display_nav_gradient_title">Animasi Gradasi Menu</string>
     <string name="display_nav_gradient_desc">Gradasi bergerak pada bilah navigasi bawah &amp; samping</string>
