@@ -227,10 +227,17 @@ class CalibrationEngineTest {
         assertEquals((761.3 / 860.0).toFloat(), result.levelFillRatio, 1e-4f)
 
         val waText = SoundingFormatters.formatWhatsAppSummary(result)
-        assertEquals(
-            "T.171 | RBDPO | Sounding: 729.7 cm | Total M.U: 761.3 cm | Suhu: 50°C | Vol: 157.680 L | Stok: 140.439 kg (140.4 Ton)",
-            waText
-        )
+        val expectedWaT171 = listOf(
+            "```",
+            "T.171       RBDPO",
+            "Sounding  : 729.7 cm",
+            "Total M.U : 761.3 cm",
+            "Suhu      : 50°C",
+            "Vol       : 157.778,87 L",
+            "Stok      : 140.439 kg (140.4 Ton)",
+            "```"
+        ).joinToString("\n")
+        assertEquals(expectedWaT171, waText)
     }
 
     @Test
@@ -244,10 +251,46 @@ class CalibrationEngineTest {
             sounding = 704.9,
             temp = 55.0
         )
+        val expectedCorrectedVol = SoundingFormatters.formatIndonesianFixed(result.correctedVol, 2)
+        val expectedWaT172 = listOf(
+            "```",
+            "T.172       RBDPO",
+            "Sounding  : 704.9 cm",
+            "Total M.U : 738.8 cm",
+            "Suhu      : 55°C",
+            "Vol       : $expectedCorrectedVol L",
+            "Stok      : 135.668 kg (135.7 Ton)",
+            "```"
+        ).joinToString("\n")
         assertEquals(
-            "T.172 | RBDPO | Sounding: 704.9 cm | Total M.U: 738.8 cm | Suhu: 55°C | Vol: 152.863 L | Stok: 135.668 kg (135.7 Ton)",
+            expectedWaT172,
             SoundingFormatters.formatWhatsAppSummary(result)
         )
+
+        // Verify T.111 RHKL monospace alignment and VCF-corrected volume
+        val t111 = dataset.tanks.first { it.id == "T.111" }
+        val t111Result = CalibrationEngine.calculate(
+            dataset = dataset,
+            tank = t111,
+            product = "RHKL",
+            sounding = 89.1,
+            temp = 45.0
+        )
+        val t111Wa = SoundingFormatters.formatWhatsAppSummary(t111Result)
+        val expectedWaT111 = listOf(
+            "```",
+            "T.111       RHKL",
+            "Sounding  : 89.1 cm",
+            "Total M.U : 86.1 cm",
+            "Suhu      : 45°C",
+            "Vol       : ${SoundingFormatters.formatIndonesianFixed(t111Result.correctedVol, 2)} L",
+            "Stok      : ${SoundingFormatters.formatIndonesianInteger(t111Result.stockKg)} kg (${SoundingFormatters.formatTon(t111Result.stockTon)} Ton)",
+            "```"
+        ).joinToString("\n")
+        assertEquals(expectedWaT111, t111Wa)
+        assertTrue(t111Wa.startsWith("```\n"))
+        assertTrue(t111Wa.endsWith("\n```"))
+        assertTrue(t111Result.correctedVol > t111Result.totalVol)
     }
 
     @Test

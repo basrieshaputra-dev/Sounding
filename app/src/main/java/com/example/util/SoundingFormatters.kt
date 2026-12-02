@@ -174,27 +174,44 @@ object SoundingFormatters {
 
     fun formatWhatsAppSummary(calc: SoundingCalculation): String {
         val productLabel = CalibrationEngine.normalizeProductName(calc.product)
-        if (calc.isManualKg) {
-            val desc = formatProductAndNote(productLabel, calc.note)
-            return "${calc.tankId} | $desc | Input Manual | Stok: ${formatIndonesianInteger(calc.stockKg)} kg (${formatTon(calc.stockTon)} Ton)"
+        val tankHeaderPrefix = if (calc.tankId.length < 12) {
+            calc.tankId.padEnd(12)
+        } else {
+            "${calc.tankId} "
         }
+        val headerLine = if (productLabel.isNotEmpty()) {
+            "$tankHeaderPrefix$productLabel"
+        } else {
+            calc.tankId
+        }
+        val labelWidth = 10
+
+        if (calc.isManualKg) {
+            return buildString {
+                appendLine("```")
+                appendLine(headerLine)
+                appendLine("${"Mode".padEnd(labelWidth)}: Input Manual")
+                if (calc.note.isNotBlank()) {
+                    appendLine("${"Catatan".padEnd(labelWidth)}: ${calc.note.trim()}")
+                }
+                appendLine(
+                    "${"Stok".padEnd(labelWidth)}: ${formatIndonesianInteger(calc.stockKg)} kg (${formatTon(calc.stockTon)} Ton)"
+                )
+                append("```")
+            }
+        }
+
         return buildString {
-            append(calc.tankId)
-            append(" | ")
-            append(productLabel)
-            append(" | Sounding: ")
-            append(formatCompact(calc.sounding))
-            append(" cm | Total M.U: ")
-            append(formatFixed(calc.highLevel, 1))
-            append(" cm | Suhu: ")
-            append(formatCompact(calc.temp))
-            append("°C | Vol: ")
-            append(formatIndonesianInteger(calc.totalVol.toLong()))
-            append(" L | Stok: ")
-            append(formatIndonesianInteger(calc.stockKg))
-            append(" kg (")
-            append(formatTon(calc.stockTon))
-            append(" Ton)")
+            appendLine("```")
+            appendLine(headerLine)
+            appendLine("${"Sounding".padEnd(labelWidth)}: ${formatCompact(calc.sounding)} cm")
+            appendLine("${"Total M.U".padEnd(labelWidth)}: ${formatFixed(calc.highLevel, 1)} cm")
+            appendLine("${"Suhu".padEnd(labelWidth)}: ${formatCompact(calc.temp)}°C")
+            appendLine("${"Vol".padEnd(labelWidth)}: ${formatIndonesianFixed(calc.correctedVol, 2)} L")
+            appendLine(
+                "${"Stok".padEnd(labelWidth)}: ${formatIndonesianInteger(calc.stockKg)} kg (${formatTon(calc.stockTon)} Ton)"
+            )
+            append("```")
         }
     }
 
