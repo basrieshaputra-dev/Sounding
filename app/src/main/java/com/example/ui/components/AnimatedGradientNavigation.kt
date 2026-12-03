@@ -30,13 +30,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -126,13 +126,13 @@ private val AppNavTabs = listOf(
         railTag = "nav_rail_draft"
     ),
     NavTabSpec(
-        tab = AppTab.ABOUT,
-        labelRes = R.string.tab_about,
-        contentDescRes = R.string.tab_about,
-        selectedIcon = Icons.Filled.Info,
-        unselectedIcon = Icons.Outlined.Info,
-        bottomTag = "nav_tab_about",
-        railTag = "nav_rail_about"
+        tab = AppTab.OIL_MOVEMENT,
+        labelRes = R.string.tab_oil_movement,
+        contentDescRes = R.string.tab_oil_movement_full,
+        selectedIcon = Icons.Filled.SwapHoriz,
+        unselectedIcon = Icons.Outlined.SwapHoriz,
+        bottomTag = "nav_tab_oil_movement",
+        railTag = "nav_rail_oil_movement"
     )
 )
 

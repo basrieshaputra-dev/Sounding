@@ -24,6 +24,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.LicenseActivationResult
 import com.example.data.local.LicenseManager
 import com.example.data.local.LicenseState
+import com.example.data.local.OilMovementPreferences
 import com.example.data.local.OperatorIdentityFormatter
 import com.example.data.local.OperatorPreferences
 import com.example.data.local.OperatorSession
@@ -37,6 +38,9 @@ import com.example.data.local.SoundingLogEntity
 import com.example.data.local.SoundingLogRepository
 import com.example.data.local.VerifiedOperatorAccount
 import com.example.data.model.CalibrationDataset
+import com.example.data.model.OilMovementReportState
+import com.example.data.model.OilReceiveEntry
+import com.example.data.model.OilReturnEntry
 import com.example.data.model.OperatorSection
 import com.example.data.model.ShiftDraftEngine
 import com.example.data.model.ShiftReportDraft
@@ -80,6 +84,7 @@ enum class AppTab {
     BLENDING,
     HISTORY,
     DRAFT,
+    OIL_MOVEMENT,
     ABOUT
 }
 
@@ -169,6 +174,7 @@ data class SoundingUiState(
     val totalRecordedKg: Long = 0L,
     val licenseState: LicenseState = LicenseState(),
     val shiftDraft: ShiftReportDraft = ShiftReportDraft(),
+    val oilMovementState: OilMovementReportState = OilMovementReportState(),
     // Local account session (works 100% offline & syncs to Firestore)
     val isSessionLoggedIn: Boolean = false,
     val activeAccountName: String = "",
@@ -220,7 +226,8 @@ class SoundingViewModel(
     private val operatorPreferences: OperatorPreferences,
     private val savedCredentialsVault: SavedCredentialsVault,
     private val licenseManager: LicenseManager,
-    private val shiftDraftPreferences: ShiftDraftPreferences
+    private val shiftDraftPreferences: ShiftDraftPreferences,
+    private val oilMovementPreferences: OilMovementPreferences
 ) : ViewModel() {
 
     private val auth: FirebaseAuth? = FirebaseSafeProvider.getAuth(appContext)
@@ -275,6 +282,9 @@ class SoundingViewModel(
                 )
         }.getOrDefault(ShiftReportDraft())
     )
+    private val oilMovementFlow = MutableStateFlow(
+        runCatching { oilMovementPreferences.loadState() }.getOrDefault(OilMovementReportState())
+    )
 
     private var draftCloudSyncJob: Job? = null
 
@@ -328,7 +338,8 @@ class SoundingViewModel(
         val licenseState: LicenseState,
         val draft: ShiftReportDraft,
         val savedCredentialUsernames: Set<String>,
-        val selectedSection: OperatorSection
+        val selectedSection: OperatorSection,
+        val oilMovement: OilMovementReportState
     )
 
     private val prefsFlow = combine(
@@ -340,9 +351,10 @@ class SoundingViewModel(
             licenseStateFlow,
             draftFlow,
             savedCredentialUsernamesFlow,
-            selectedSectionFlow
-        ) { l, d, savedCreds, section ->
-            QuadPrefs(l, d, savedCreds, section)
+            selectedSectionFlow,
+            oilMovementFlow
+        ) { l, d, savedCreds, section, oilMove ->
+            PentaPrefs(l, d, savedCreds, section, oilMove)
         }
     ) { opSession, favorites, isDark, operator, extra ->
         PrefsSnapshot(
@@ -353,15 +365,17 @@ class SoundingViewModel(
             licenseState = extra.license,
             draft = extra.draft,
             savedCredentialUsernames = extra.savedCreds,
-            selectedSection = extra.section
+            selectedSection = extra.section,
+            oilMovement = extra.oilMovement
         )
     }
 
-    private data class QuadPrefs(
+    private data class PentaPrefs(
         val license: LicenseState,
         val draft: ShiftReportDraft,
         val savedCreds: Set<String>,
-        val section: OperatorSection
+        val section: OperatorSection,
+        val oilMovement: OilMovementReportState
     )
 
     // Auth-gated Firestore streams: NEVER query or listen when FirebaseAuth has no signed-in user
@@ -456,7 +470,7 @@ class SoundingViewModel(
         filterState
     ) { core, cloud, filters ->
         val (dataset, input, prefs, localLogs) = core
-        val (opSession, favorites, isDark, operator, license, rawDraft, savedCredUsernames, selectedSection) = prefs
+        val (opSession, favorites, isDark, operator, license, rawDraft, savedCredUsernames, selectedSection, oilMovement) = prefs
         val activeSectionId = selectedSection.id
         val activeAccount = opSession.activeAccountName
         val effectiveOperator = activeAccount.ifBlank { operator }
@@ -553,6 +567,7 @@ class SoundingViewModel(
                 totalRecordedKg = totalFilteredKg,
                 licenseState = license,
                 shiftDraft = syncedDraft,
+                oilMovementState = oilMovement,
                 isSessionLoggedIn = opSession.hasActiveSession,
                 activeAccountName = activeAccount,
                 activeOperatorEmail = opSession.activeOperatorEmail,
@@ -657,6 +672,7 @@ class SoundingViewModel(
                 totalRecordedKg = totalFilteredKg,
                 licenseState = license,
                 shiftDraft = syncedDraft,
+                oilMovementState = oilMovement,
                 isSessionLoggedIn = opSession.hasActiveSession,
                 activeAccountName = activeAccount,
                 activeOperatorEmail = opSession.activeOperatorEmail,
@@ -701,6 +717,7 @@ class SoundingViewModel(
             lastOperatorName = lastOperatorFlow.value,
             licenseState = licenseStateFlow.value,
             shiftDraft = draftFlow.value,
+            oilMovementState = oilMovementFlow.value,
             isSessionLoggedIn = operatorSessionFlow.value.hasActiveSession,
             activeAccountName = operatorSessionFlow.value.activeAccountName,
             activeOperatorEmail = operatorSessionFlow.value.activeOperatorEmail,
@@ -1867,6 +1884,71 @@ class SoundingViewModel(
         inputState.update { it.copy(selectedTab = tab) }
     }
 
+    fun updateOilReceiveDate(utcMillis: Long) {
+        mutateOilMovementState { it.copy(receiveDateUtcMillis = utcMillis) }
+    }
+
+    fun saveOilReceiveEntry(entry: OilReceiveEntry) {
+        mutateOilMovementState { current ->
+            val exists = current.receiveEntries.any { it.id == entry.id }
+            val updatedList = if (exists) {
+                current.receiveEntries.map { if (it.id == entry.id) entry else it }
+            } else {
+                current.receiveEntries + entry
+            }
+            current.copy(receiveEntries = updatedList)
+        }
+    }
+
+    fun deleteOilReceiveEntry(entryId: String) {
+        mutateOilMovementState { current ->
+            current.copy(receiveEntries = current.receiveEntries.filterNot { it.id == entryId })
+        }
+    }
+
+    fun updateOilReturnDate(utcMillis: Long) {
+        mutateOilMovementState { it.copy(returnDateUtcMillis = utcMillis) }
+    }
+
+    fun saveOilReturnEntry(entry: OilReturnEntry) {
+        mutateOilMovementState { current ->
+            val exists = current.returnEntries.any { it.id == entry.id }
+            val updatedList = if (exists) {
+                current.returnEntries.map { if (it.id == entry.id) entry else it }
+            } else {
+                current.returnEntries + entry
+            }
+            current.copy(returnEntries = updatedList)
+        }
+    }
+
+    fun deleteOilReturnEntry(entryId: String) {
+        mutateOilMovementState { current ->
+            current.copy(returnEntries = current.returnEntries.filterNot { it.id == entryId })
+        }
+    }
+
+    fun clearOilMovementEntries() {
+        val fresh = OilMovementReportState(
+            receiveDateUtcMillis = oilMovementFlow.value.receiveDateUtcMillis,
+            returnDateUtcMillis = oilMovementFlow.value.returnDateUtcMillis,
+            receiveEntries = emptyList(),
+            returnEntries = emptyList()
+        )
+        oilMovementFlow.value = fresh
+        viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
+            runCatching { oilMovementPreferences.saveState(fresh) }
+        }
+    }
+
+    private fun mutateOilMovementState(transform: (OilMovementReportState) -> OilMovementReportState) {
+        val updated = transform(oilMovementFlow.value)
+        oilMovementFlow.value = updated
+        viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
+            runCatching { oilMovementPreferences.saveState(updated) }
+        }
+    }
+
     fun selectTank(index: Int) {
         val dataset = datasetFlow.value ?: return
         val targetTank = dataset.tanks.getOrNull(index) ?: return
@@ -2195,7 +2277,8 @@ class SoundingViewModel(
                         operatorPreferences = OperatorPreferences(ctx),
                         savedCredentialsVault = SavedCredentialsVault(ctx),
                         licenseManager = LicenseManager(SharedPreferencesLicenseStorage(ctx)),
-                        shiftDraftPreferences = ShiftDraftPreferences(ctx)
+                        shiftDraftPreferences = ShiftDraftPreferences(ctx),
+                        oilMovementPreferences = OilMovementPreferences(ctx)
                     ) as T
                 }
             }

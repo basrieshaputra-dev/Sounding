@@ -15,6 +15,8 @@
     <string name="tab_blending_full">Blending Shortening</string>
     <string name="tab_history">Riwayat</string>
     <string name="tab_history_with_count">Riwayat (%1$d)</string>
+    <string name="tab_oil_movement">Oil</string>
+    <string name="tab_oil_movement_full">Terima &amp; Return Oil</string>
     <string name="tab_about">About</string>
 
     <!-- Calculator Form -->
@@ -729,4 +731,50 @@
     <string name="display_reset_dialog_confirm">Ya, Reset</string>
     <string name="display_reset_dialog_cancel">Batal</string>
     <string name="display_reset_done_msg">Pengaturan tampilan dikembalikan ke bawaan E - TXT.</string>
+
+    <!-- Terima Oil & Return Oil (Preblend) -->
+    <string name="oil_screen_title">Terima &amp; Return Oil</string>
+    <string name="oil_screen_subtitle">Input harian Preblend &amp; generator laporan WhatsApp otomatis tersalin</string>
+    <string name="oil_tab_receive">Terima Oil</string>
+    <string name="oil_tab_return">Return Oil</string>
+    <string name="oil_mode_summary_format">%1$d data • %2$s Kg</string>
+    <string name="oil_receive_section_title">Input Terima Oil</string>
+    <string name="oil_return_section_title">Input Return Oil</string>
+    <string name="oil_label_receive_date">Tanggal Terima Oil</string>
+    <string name="oil_label_return_date">Tanggal Return Oil</string>
+    <string name="oil_action_change_date">Ubah</string>
+    <string name="oil_label_type">Jenis Oil</string>
+    <string name="oil_label_tank_no">Nomor Tangki</string>
+    <string name="oil_placeholder_tank_no">T.145</string>
+    <string name="oil_label_source_tank">Tangki Asal</string>
+    <string name="oil_placeholder_source_tank">T.111</string>
+    <string name="oil_label_target_tank">Tangki Tujuan</string>
+    <string name="oil_placeholder_target_tank">T.150</string>
+    <string name="oil_label_qty_kg">Quantity (Kg)</string>
+    <string name="oil_placeholder_qty_kg">Contoh: 24765</string>
+    <string name="oil_placeholder_return_qty_kg">Contoh: 7611</string>
+    <string name="oil_action_add_receive">Tambah Terima Oil</string>
+    <string name="oil_action_add_return">Tambah Return Oil</string>
+    <string name="oil_action_update_entry">Simpan Perubahan</string>
+    <string name="oil_receive_list_header">Daftar Terima Oil (%1$d)</string>
+    <string name="oil_return_list_header">Daftar Return Oil (%1$d)</string>
+    <string name="oil_receive_empty_hint">Belum ada data Terima Oil. Pilih jenis oil, isi Nomor Tangki &amp; Quantity (Kg) lalu ketuk Tambah.</string>
+    <string name="oil_return_empty_hint">Belum ada data Return Oil. Pilih jenis oil, isi Tangki Asal, Tangki Tujuan &amp; Quantity (Kg) lalu ketuk Tambah.</string>
+    <string name="oil_error_tank_empty">Masukkan Nomor Tangki terlebih dahulu (contoh: T.145).</string>
+    <string name="oil_error_source_tank_empty">Masukkan Nomor Tangki Asal terlebih dahulu (contoh: T.111).</string>
+    <string name="oil_error_target_tank_empty">Masukkan Nomor Tangki Tujuan terlebih dahulu (contoh: T.150).</string>
+    <string name="oil_error_qty_invalid">Masukkan Quantity (Kg) yang valid lebih dari 0.</string>
+    <string name="oil_wa_preview_title">Format Laporan WhatsApp</string>
+    <string name="oil_wa_preview_subtitle">Blok monospace sejajar otomatis tersalin setiap ada pembaruan</string>
+    <string name="oil_badge_auto_copied">Otomatis tersalin</string>
+    <string name="oil_wa_preview_empty">Tambahkan minimal 1 data Terima Oil atau Return Oil untuk menghasilkan teks laporan WhatsApp yang siap tempel.</string>
+    <string name="oil_action_send_wa">Kirim WA</string>
+    <string name="oil_reset_dialog_title">Reset Semua Data Oil?</string>
+    <string name="oil_reset_dialog_message">Seluruh daftar Terima Oil dan Return Oil yang tersimpan saat ini akan dihapus.</string>
+    <string name="msg_oil_copied_wa">Laporan Terima &amp; Return Oil disalin ke clipboard (siap paste ke WA)</string>
+    <string name="msg_oil_reset_done">Daftar Terima &amp; Return Oil telah direset</string>
+    <string name="cd_oil_pick_receive_date">Pilih tanggal terima oil</string>
+    <string name="cd_oil_pick_return_date">Pilih tanggal return oil</string>
+    <string name="cd_oil_delete_entry">Hapus baris data oil</string>
+    <string name="cd_oil_reset_all">Reset seluruh daftar oil</string>
 </resources>

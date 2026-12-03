@@ -125,6 +125,7 @@ import com.example.ui.screens.DraftReportScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.LicenseActivationBottomSheet
 import com.example.ui.screens.LicenseExpiredScreen
+import com.example.ui.screens.OilMovementScreen
 import com.example.ui.screens.OperatorAuthScreen
 import com.example.ui.screens.OperatorSectionHomeScreen
 import com.example.ui.screens.PhotoReportCaptureScreen
@@ -982,6 +983,36 @@ fun SoundingTangkiApp(
                                 },
                                 onRetryPhotoReport = onRetryPhotoReport,
                                 onDeletePhotoReport = onDeletePhotoReport
+                            )
+
+                            AppTab.OIL_MOVEMENT -> OilMovementScreen(
+                                state = uiState.oilMovementState,
+                                onUpdateReceiveDate = viewModel::updateOilReceiveDate,
+                                onSaveReceiveEntry = viewModel::saveOilReceiveEntry,
+                                onDeleteReceiveEntry = viewModel::deleteOilReceiveEntry,
+                                onUpdateReturnDate = viewModel::updateOilReturnDate,
+                                onSaveReturnEntry = viewModel::saveOilReturnEntry,
+                                onDeleteReturnEntry = viewModel::deleteOilReturnEntry,
+                                onClearAll = {
+                                    viewModel.clearOilMovementEntries()
+                                    showFeedback(context.getString(R.string.msg_oil_reset_done))
+                                },
+                                onAutoCopyWhatsApp = { reportText ->
+                                    copyToClipboard(context, reportText)
+                                },
+                                onCopyWhatsApp = { reportText ->
+                                    val copied = copyToClipboard(context, reportText)
+                                    showFeedback(
+                                        context.getString(
+                                            if (copied) R.string.msg_oil_copied_wa else R.string.msg_clipboard_failed
+                                        )
+                                    )
+                                },
+                                onShareWhatsApp = { reportText ->
+                                    if (!sharePlainText(context, reportText)) {
+                                        showFeedback(context.getString(R.string.msg_share_failed))
+                                    }
+                                }
                             )
 
                             AppTab.ABOUT -> AboutScreen(
