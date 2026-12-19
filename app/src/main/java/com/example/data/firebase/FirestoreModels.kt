@@ -131,7 +131,8 @@ object FirestorePlantConfig {
             density = point.density ?: "",
             tempC = point.tempC ?: "",
             quantityKg = point.quantityKg ?: "",
-            timestampLabel = point.timestampLabel ?: ""
+            timestampLabel = point.timestampLabel ?: "",
+            oilType = CalibrationEngine.normalizeProductName(point.oilType ?: "")
         )
     }
 }

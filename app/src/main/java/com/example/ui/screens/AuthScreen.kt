@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import android.view.autofill.AutofillManager
 import androidx.activity.compose.BackHandler
@@ -47,6 +49,7 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -182,6 +185,12 @@ private fun commitAndroidAutofill(context: Context) {
     }
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 private enum class AuthScreenTab {
     LOGIN_VERIFIED,
     REGISTER_EMAIL
@@ -197,8 +206,8 @@ fun OperatorAuthScreen(
     initialEmail: String = "",
     forceRegisterTab: Boolean = false,
     allowCancelBack: Boolean = false,
-    @Suppress("UNUSED_PARAMETER")
-    isOnlineRealtime: Boolean = false,
+    isNetworkOnline: Boolean = true,
+    onCheckNetworkOnline: () -> Boolean = { isNetworkOnline },
     onLoadSavedPassword: (accountName: String) -> String? = { null },
     onForgetSavedAccount: (accountName: String) -> Unit = {},
     onLoginWithUsernamePassword: suspend (rawUsername: String, rawPassword: String, rememberCredentials: Boolean) -> UsernamePasswordLoginResult,
@@ -214,8 +223,14 @@ fun OperatorAuthScreen(
     val scope = rememberCoroutineScope()
     val extras = SoundingThemeExtras.colors
 
-    BackHandler(enabled = allowCancelBack) {
-        onCancelBack()
+    // Non-bypassable navigation security: when unauthenticated (allowCancelBack == false),
+    // pressing Back moves the task to background instead of ever dismissing the Auth Gate.
+    BackHandler(enabled = true) {
+        if (allowCancelBack) {
+            onCancelBack()
+        } else {
+            context.findActivity()?.moveTaskToBack(true)
+        }
     }
 
     var activeTab by remember(forceRegisterTab, pendingVerification != null, verifiedAccounts.isNotEmpty()) {
@@ -311,6 +326,12 @@ fun OperatorAuthScreen(
     fun checkVerificationStatus(silentIfPending: Boolean = false) {
         val pending = pendingVerification ?: return
         if (isCheckingVerification) return
+        if (!onCheckNetworkOnline()) {
+            if (!silentIfPending) {
+                statusBannerError = context.getString(R.string.auth_offline_required_register)
+            }
+            return
+        }
         if (!silentIfPending) {
             statusBannerError = null
         }
@@ -429,6 +450,9 @@ fun OperatorAuthScreen(
                     is UsernamePasswordLoginResult.AuthError -> {
                         resetErrorMessage = result.message
                     }
+                    is UsernamePasswordLoginResult.OfflineRequired -> {
+                        resetErrorMessage = context.getString(R.string.auth_offline_required_login)
+                    }
                     is UsernamePasswordLoginResult.InvalidPassword -> {
                         passwordError = context.getString(R.string.auth_password_error_wrong)
                     }
@@ -451,6 +475,10 @@ fun OperatorAuthScreen(
         resetErrorMessage = null
         if (liveInput.isEmpty()) {
             resetErrorMessage = context.getString(R.string.auth_forgot_password_empty_email)
+            return
+        }
+        if (!onCheckNetworkOnline()) {
+            resetErrorMessage = context.getString(R.string.auth_offline_required_login)
             return
         }
         isSendingPasswordReset = true
@@ -535,6 +563,11 @@ fun OperatorAuthScreen(
                 passwordError = context.getString(R.string.auth_password_error_short)
                 return
             }
+        }
+
+        if (!onCheckNetworkOnline()) {
+            statusBannerError = context.getString(R.string.auth_offline_required_register)
+            return
         }
 
         usernameError = null
@@ -741,6 +774,38 @@ fun OperatorAuthScreen(
                             resetErrorMessage = null
                         }
                     )
+
+                    if (!isNetworkOnline) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("auth_offline_required_banner"),
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.78f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.WifiOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.auth_offline_required_banner),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        lineHeight = 17.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                    }
 
                     if (activeTab == AuthScreenTab.LOGIN_VERIFIED) {
                         if (verifiedAccounts.isNotEmpty()) {
@@ -1776,6 +1841,9 @@ fun SwitchUsernameBottomSheet(
                     }
                     is UsernamePasswordLoginResult.AuthError -> {
                         errorMsg = result.message
+                    }
+                    is UsernamePasswordLoginResult.OfflineRequired -> {
+                        errorMsg = context.getString(R.string.auth_offline_required_login)
                     }
                     is UsernamePasswordLoginResult.InvalidPassword -> {
                         passwordError = context.getString(R.string.auth_password_error_wrong)

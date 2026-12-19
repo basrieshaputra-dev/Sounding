@@ -351,5 +351,13 @@ service cloud.firestore {
         ]);
       allow delete: if false;
     }
+
+    // Remote app version & force-update metadata managed exclusively by admin in Firebase Console.
+    // Single-document get is readable at startup (before or after login); list and all client writes are strictly denied.
+    match /app_config/app_update {
+      allow get: if true;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
   }
 }

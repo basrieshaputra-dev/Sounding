@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import com.example.R
+import com.example.util.NetworkConnectivityMonitor
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -43,6 +44,12 @@ sealed interface CheckEmailVerificationOutcome {
 sealed interface SendPasswordResetOutcome {
     data class Sent(val email: String) : SendPasswordResetOutcome
     data class Error(val message: String) : SendPasswordResetOutcome
+}
+
+sealed interface FirebaseSessionValidationOutcome {
+    data class Valid(val user: FirebaseUser) : FirebaseSessionValidationOutcome
+    data object InvalidOrRevoked : FirebaseSessionValidationOutcome
+    data object NetworkUnavailable : FirebaseSessionValidationOutcome
 }
 
 object EmailVerificationAuthHelper {
@@ -87,6 +94,9 @@ object EmailVerificationAuthHelper {
         }
         if (rawPassword.isEmpty()) {
             return SignInExistingUserOutcome.InvalidCredentials(context.getString(R.string.auth_password_error_empty))
+        }
+        if (!isNetworkOnline(context)) {
+            return SignInExistingUserOutcome.Error(context.getString(R.string.auth_offline_required_login))
         }
 
         val firebaseAuth = FirebaseSafeProvider.getAuth(context)
@@ -164,6 +174,10 @@ object EmailVerificationAuthHelper {
             if (trimmedPassword.length < MIN_PASSWORD_LENGTH) {
                 return SendEmailVerificationOutcome.Error(context.getString(R.string.auth_password_error_short))
             }
+        }
+
+        if (!isNetworkOnline(context)) {
+            return SendEmailVerificationOutcome.Error(context.getString(R.string.auth_offline_required_register))
         }
 
         val firebaseAuth = FirebaseSafeProvider.getAuth(context)
@@ -297,6 +311,10 @@ object EmailVerificationAuthHelper {
             )
         }
 
+        if (!isNetworkOnline(context)) {
+            return SendPasswordResetOutcome.Error(context.getString(R.string.auth_offline_required_login))
+        }
+
         val firebaseAuth = FirebaseSafeProvider.getAuth(context)
             ?: return SendPasswordResetOutcome.Error(context.getString(R.string.msg_firebase_not_ready))
 
@@ -357,6 +375,9 @@ object EmailVerificationAuthHelper {
         context: Context,
         expectedEmail: String
     ): CheckEmailVerificationOutcome {
+        if (!isNetworkOnline(context)) {
+            return CheckEmailVerificationOutcome.Error(context.getString(R.string.auth_offline_required_register))
+        }
         val cleanExpected = normalizeEmail(expectedEmail)
         val firebaseAuth = FirebaseSafeProvider.getAuth(context)
             ?: return CheckEmailVerificationOutcome.Error(context.getString(R.string.msg_firebase_not_ready))
@@ -438,6 +459,57 @@ object EmailVerificationAuthHelper {
         } catch (e: Exception) {
             Log.w(TAG, "Background Firebase session sync skipped safely: ${e.javaClass.simpleName}")
             false
+        }
+    }
+
+    fun isNetworkOnline(context: Context): Boolean {
+        return runCatching {
+            NetworkConnectivityMonitor(context).isCurrentlyOnline()
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Reloads and validates an existing Firebase Auth session against Firebase servers when online.
+     * Detects deleted, disabled, or revoked accounts while allowing already-verified devices to
+     * remain signed in during temporary network loss.
+     */
+    suspend fun validateActiveSessionOnline(context: Context): FirebaseSessionValidationOutcome {
+        val firebaseAuth = FirebaseSafeProvider.getAuth(context)
+            ?: return FirebaseSessionValidationOutcome.InvalidOrRevoked
+        val currentUser = runCatching { firebaseAuth.currentUser }.getOrNull()
+            ?: return FirebaseSessionValidationOutcome.InvalidOrRevoked
+        if (currentUser.uid.isBlank() || !currentUser.isEmailVerified) {
+            return FirebaseSessionValidationOutcome.InvalidOrRevoked
+        }
+        if (!isNetworkOnline(context)) {
+            return FirebaseSessionValidationOutcome.NetworkUnavailable
+        }
+        return try {
+            currentUser.reload()
+                .addOnFailureListener { err -> Log.w(TAG, "validateActiveSessionOnline reload failed: ${err.message}") }
+                .await()
+            val refreshed = firebaseAuth.currentUser ?: return FirebaseSessionValidationOutcome.InvalidOrRevoked
+            if (refreshed.uid.isNotBlank() && refreshed.isEmailVerified) {
+                FirebaseSessionValidationOutcome.Valid(refreshed)
+            } else {
+                FirebaseSessionValidationOutcome.InvalidOrRevoked
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: FirebaseNetworkException) {
+            FirebaseSessionValidationOutcome.NetworkUnavailable
+        } catch (_: FirebaseAuthInvalidUserException) {
+            FirebaseSessionValidationOutcome.InvalidOrRevoked
+        } catch (e: FirebaseAuthException) {
+            when (e.errorCode) {
+                "ERROR_USER_DISABLED",
+                "ERROR_USER_NOT_FOUND",
+                "ERROR_USER_TOKEN_EXPIRED",
+                "ERROR_INVALID_USER_TOKEN" -> FirebaseSessionValidationOutcome.InvalidOrRevoked
+                else -> FirebaseSessionValidationOutcome.NetworkUnavailable
+            }
+        } catch (_: Exception) {
+            FirebaseSessionValidationOutcome.NetworkUnavailable
         }
     }
 

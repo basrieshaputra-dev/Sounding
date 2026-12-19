@@ -12,6 +12,7 @@ import com.example.data.firebase.CloudSnapshotResult
 import com.example.data.firebase.CurrentTankStockDoc
 import com.example.data.firebase.EmailVerificationAuthHelper
 import com.example.data.firebase.FirebaseSafeProvider
+import com.example.data.firebase.FirebaseSessionValidationOutcome
 import com.example.data.firebase.FirestorePlantConfig
 import com.example.data.firebase.FirestoreSoundingRepository
 import com.example.data.firebase.HistoryRecordItem
@@ -102,6 +103,7 @@ sealed interface UsernamePasswordLoginResult {
     data object EmptyUsername : UsernamePasswordLoginResult
     data object EmptyPassword : UsernamePasswordLoginResult
     data object PasswordTooShortForMigration : UsernamePasswordLoginResult
+    data object OfflineRequired : UsernamePasswordLoginResult
 }
 
 sealed interface ResolveResetEmailResult {
@@ -137,9 +139,11 @@ private data class FilterState(
 private data class CloudUserSnapshot(
     val uid: String = "",
     val email: String = "",
-    val displayName: String = ""
+    val displayName: String = "",
+    val isEmailVerified: Boolean = false
 ) {
     val isConnected: Boolean get() = uid.isNotBlank()
+    val isValidVerifiedSession: Boolean get() = uid.isNotBlank() && isEmailVerified
 }
 
 private data class CloudBundle(
@@ -186,6 +190,7 @@ data class SoundingUiState(
     // Cloud & Realtime Monitoring state
     val isNetworkOnline: Boolean = false,
     val isCloudConnected: Boolean = false,
+    val isFirebaseAuthVerified: Boolean = false,
     val isOnlineRealtime: Boolean = false,
     val hasPendingCloudWrites: Boolean = false,
     val cloudSyncError: String? = null,
@@ -213,7 +218,11 @@ data class SoundingUiState(
     val totalRecordedTon: Double get() = totalRecordedKg / 1000.0
     val isManualTankSelected: Boolean get() = selectedTank?.isManualKg == true
     val supportsBottomZeroMode: Boolean get() = CalibrationEngine.supportsBottomZeroMode(selectedTank?.id)
-    val isOperatorLoggedIn: Boolean get() = isSessionLoggedIn && activeAccountName.isNotBlank()
+    val isOperatorLoggedIn: Boolean
+        get() = isSessionLoggedIn &&
+            activeAccountName.isNotBlank() &&
+            isCloudConnected &&
+            isFirebaseAuthVerified
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -288,7 +297,25 @@ class SoundingViewModel(
 
     private var draftCloudSyncJob: Job? = null
 
-    private val cloudUserFlow: Flow<CloudUserSnapshot> = callbackFlow {
+    fun isNetworkCurrentlyOnline(): Boolean = networkMonitor.isCurrentlyOnline()
+
+    private fun readActiveFirebaseSnapshot(): CloudUserSnapshot {
+        val user = runCatching { auth?.currentUser }.getOrNull() ?: return CloudUserSnapshot()
+        return CloudUserSnapshot(
+            uid = user.uid,
+            email = user.email.orEmpty(),
+            displayName = user.displayName.orEmpty(),
+            isEmailVerified = user.isEmailVerified
+        )
+    }
+
+    private val authRefreshTriggerFlow = MutableStateFlow(0)
+
+    private fun notifyFirebaseAuthStateChanged() {
+        authRefreshTriggerFlow.update { it + 1 }
+    }
+
+    private val rawCloudUserFlow: Flow<CloudUserSnapshot> = callbackFlow {
         val firebaseAuth = auth
         if (firebaseAuth == null) {
             trySend(CloudUserSnapshot())
@@ -301,7 +328,8 @@ class SoundingViewModel(
                 CloudUserSnapshot(
                     uid = user?.uid.orEmpty(),
                     email = user?.email.orEmpty(),
-                    displayName = user?.displayName.orEmpty()
+                    displayName = user?.displayName.orEmpty(),
+                    isEmailVerified = user?.isEmailVerified == true
                 )
             )
         }
@@ -329,6 +357,14 @@ class SoundingViewModel(
         Log.w(TAG, "cloudUserFlow error caught safely", err)
         emit(CloudUserSnapshot())
     }
+
+    private val cloudUserFlow: Flow<CloudUserSnapshot> = combine(
+        rawCloudUserFlow,
+        authRefreshTriggerFlow
+    ) { snapshot, _ ->
+        val live = readActiveFirebaseSnapshot()
+        if (live.uid.isNotBlank()) live else snapshot
+    }.distinctUntilChanged()
 
     private data class PrefsSnapshot(
         val operatorSession: OperatorSession,
@@ -577,6 +613,7 @@ class SoundingViewModel(
                 pendingEmailVerification = opSession.pendingVerification,
                 isNetworkOnline = cloud.isNetworkOnline,
                 isCloudConnected = cloud.user.isConnected,
+                isFirebaseAuthVerified = cloud.user.isValidVerifiedSession,
                 isOnlineRealtime = isOnlineRealtime,
                 hasPendingCloudWrites = hasPendingWrites,
                 cloudSyncError = cloud.cloudError,
@@ -682,6 +719,7 @@ class SoundingViewModel(
                 pendingEmailVerification = opSession.pendingVerification,
                 isNetworkOnline = cloud.isNetworkOnline,
                 isCloudConnected = cloud.user.isConnected,
+                isFirebaseAuthVerified = cloud.user.isValidVerifiedSession,
                 isOnlineRealtime = isOnlineRealtime,
                 hasPendingCloudWrites = hasPendingWrites,
                 cloudSyncError = cloud.cloudError,
@@ -726,17 +764,46 @@ class SoundingViewModel(
             savedCredentialUsernames = savedCredentialUsernamesFlow.value,
             pendingEmailVerification = operatorSessionFlow.value.pendingVerification,
             isNetworkOnline = networkMonitor.isCurrentlyOnline(),
-            isCloudConnected = runCatching { auth?.currentUser != null }.getOrDefault(false),
+            isCloudConnected = readActiveFirebaseSnapshot().isConnected,
+            isFirebaseAuthVerified = readActiveFirebaseSnapshot().isValidVerifiedSession,
             isOnlineRealtime = networkMonitor.isCurrentlyOnline() &&
-                runCatching { auth?.currentUser != null }.getOrDefault(false),
-            currentUserUid = runCatching { auth?.currentUser?.uid.orEmpty() }.getOrDefault(""),
-            currentUserName = runCatching { auth?.currentUser?.displayName.orEmpty() }.getOrDefault(""),
-            currentUserEmail = runCatching { auth?.currentUser?.email.orEmpty() }.getOrDefault(""),
+                readActiveFirebaseSnapshot().isConnected,
+            currentUserUid = readActiveFirebaseSnapshot().uid,
+            currentUserName = readActiveFirebaseSnapshot().displayName,
+            currentUserEmail = readActiveFirebaseSnapshot().email,
             activeDraftDateKey = filterState.value.activeDraftDateKey
         )
     )
 
     init {
+        // Strict Auth Gate startup check: if this device has no active, verified Firebase Auth
+        // session (e.g. fresh device or restored backup prefs), immediately clear stale local flags.
+        val startupFirebaseUser = readActiveFirebaseSnapshot()
+        if (!startupFirebaseUser.isValidVerifiedSession && operatorSessionFlow.value.hasActiveSession) {
+            operatorSessionFlow.value = operatorPreferences.clearStaleUnauthenticatedSession()
+        }
+
+        // Validate persisted Firebase Auth session against Firebase server when online so disabled
+        // or revoked accounts cannot bypass the Auth Gate.
+        viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
+            val current = readActiveFirebaseSnapshot()
+            if (current.isConnected) {
+                when (EmailVerificationAuthHelper.validateActiveSessionOnline(appContext)) {
+                    is FirebaseSessionValidationOutcome.Valid -> {
+                        notifyFirebaseAuthStateChanged()
+                    }
+                    is FirebaseSessionValidationOutcome.InvalidOrRevoked -> {
+                        EmailVerificationAuthHelper.performFirebaseSignOut(appContext)
+                        operatorSessionFlow.value = operatorPreferences.clearStaleUnauthenticatedSession()
+                        notifyFirebaseAuthStateChanged()
+                    }
+                    is FirebaseSessionValidationOutcome.NetworkUnavailable -> {
+                        // Already-verified device stays authenticated when temporarily offline
+                    }
+                }
+            }
+        }
+
         viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
             try {
                 val loaded = CalibrationEngine.loadFromAssets(appContext)
@@ -831,6 +898,7 @@ class SoundingViewModel(
                 )
                 operatorSessionFlow.value = restored
                 lastOperatorFlow.value = restored.activeAccountName
+                notifyFirebaseAuthStateChanged()
                 return
             }
 
@@ -848,6 +916,7 @@ class SoundingViewModel(
                 operatorSessionFlow.value = restored
                 lastOperatorFlow.value = restored.activeAccountName
                 productPreferences.saveLastOperator(restored.activeAccountName)
+                notifyFirebaseAuthStateChanged()
             }
         } catch (e: CancellationException) {
             throw e
@@ -956,10 +1025,12 @@ class SoundingViewModel(
     }
 
     /**
-     * Logs in or switches active accountName locally without losing
-     * local Room data or disconnecting Firebase Cloud sync.
+     * Persists active accountName locally ONLY after an active verified Firebase Auth session
+     * is confirmed on this device (fail-closed guard against unauthenticated access).
      */
-    fun loginOrSwitchAccount(rawUsername: String): String? {
+    private fun loginOrSwitchAccount(rawUsername: String): String? {
+        val activeFirebase = readActiveFirebaseSnapshot()
+        if (!activeFirebase.isValidVerifiedSession) return null
         val clean = OperatorIdentityFormatter.sanitizeUsername(rawUsername)
         if (clean.isEmpty()) return null
 
@@ -967,6 +1038,7 @@ class SoundingViewModel(
         operatorSessionFlow.value = updatedSession
         lastOperatorFlow.value = updatedSession.activeAccountName
         productPreferences.saveLastOperator(updatedSession.activeAccountName)
+        notifyFirebaseAuthStateChanged()
 
         if (cloudRepository.currentUserUid() != null && networkMonitor.isCurrentlyOnline()) {
             viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
@@ -987,6 +1059,7 @@ class SoundingViewModel(
         cloudErrorFlow.value = null
         viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
             EmailVerificationAuthHelper.performFirebaseSignOut(appContext)
+            notifyFirebaseAuthStateChanged()
         }
     }
 
@@ -1038,13 +1111,11 @@ class SoundingViewModel(
     }
 
     /**
-     * Authenticates a verified operator using Username (or direct Email) + Password:
-     * 1. Checks local SharedPreferences first so OFFLINE • LOKAL login succeeds immediately.
-     * 2. Falls back to Firestore users/{username} (even before Firebase Auth sign-in) and caches
-     *    a copy locally for future offline logins.
-     * 3. If local password hash doesn't match (e.g., after Firebase password reset) or user enters
-     *    their email directly, verifies with Firebase Auth and automatically syncs/recovers the
-     *    username profile in both local storage and Firestore users/{username}.
+     * Authenticates a verified operator using Username (or direct Email) + Password with a strict
+     * Firebase Auth Gate:
+     * - Any new or signed-out device (no active, verified Firebase Auth session matching the target
+     *   account) MUST be online and authenticate with Firebase Auth before access is granted.
+     * - No guest mode, no offline fallback for new devices, and no unverified-email bypass.
      */
     suspend fun authenticateWithUsernameAndPassword(
         rawIdentifier: String,
@@ -1067,11 +1138,26 @@ class SoundingViewModel(
         val clean = OperatorIdentityFormatter.sanitizeUsername(trimmedInput)
         if (clean.isEmpty()) return UsernamePasswordLoginResult.EmptyUsername
 
-        // 1. Local-first lookup (works 100% OFFLINE • LOKAL)
+        val activeFirebase = readActiveFirebaseSnapshot()
+        val isOnlineNow = networkMonitor.isCurrentlyOnline()
+
         var matched = operatorSessionFlow.value.findVerifiedAccount(clean)
 
-        // 2. Firestore fallback lookup on users/{username} even when FirebaseAuth is signed out
-        if (matched == null || matched.passwordHash.isBlank()) {
+        // Check whether this device already holds a valid, verified Firebase session for this account
+        val alreadyHasMatchingFirebaseSession = activeFirebase.isValidVerifiedSession &&
+            matched != null &&
+            matched.email.isNotBlank() &&
+            activeFirebase.email.equals(matched.email, ignoreCase = true)
+
+        if (!alreadyHasMatchingFirebaseSession && !isOnlineNow) {
+            return UsernamePasswordLoginResult.OfflineRequired
+        }
+
+        // Resolve profile from Firestore online when missing locally or lacking email/hash
+        if (matched == null || matched.email.isBlank() || matched.passwordHash.isBlank()) {
+            if (!isOnlineNow) {
+                return UsernamePasswordLoginResult.OfflineRequired
+            }
             val remote = withContext(Dispatchers.IO) {
                 runCatching { cloudRepository.fetchVerifiedUserProfile(clean).getOrNull() }.getOrNull()
             }
@@ -1088,8 +1174,77 @@ class SoundingViewModel(
         }
 
         val verifiedAccount = matched ?: return UsernamePasswordLoginResult.UserNotRegistered(clean)
+        if (!EmailVerificationAuthHelper.isValidEmail(verifiedAccount.email)) {
+            return UsernamePasswordLoginResult.UserNotRegistered(clean)
+        }
 
-        // 3. Verify password locally first
+        val hasMatchingSessionAfterLookup = activeFirebase.isValidVerifiedSession &&
+            activeFirebase.email.equals(verifiedAccount.email, ignoreCase = true)
+
+        // When no matching verified Firebase Auth session is active on this device, mandatory online
+        // Firebase Auth sign-in MUST succeed before opening any main menu.
+        if (!hasMatchingSessionAfterLookup) {
+            if (!networkMonitor.isCurrentlyOnline()) {
+                return UsernamePasswordLoginResult.OfflineRequired
+            }
+            return when (
+                val authOutcome = withContext(Dispatchers.IO) {
+                    EmailVerificationAuthHelper.signInExistingVerifiedUser(
+                        context = appContext,
+                        rawEmail = verifiedAccount.email,
+                        rawPassword = rawPassword
+                    )
+                }
+            ) {
+                is SignInExistingUserOutcome.Verified -> {
+                    val effectiveHash = withContext(Dispatchers.Default) {
+                        PasswordHashUtil.hashPassword(rawPassword)
+                    }
+                    val verifiedAt = verifiedAccount.verifiedAtEpochMs.takeIf { it > 0L }
+                        ?: System.currentTimeMillis()
+                    val updated = operatorPreferences.saveVerifiedAccount(
+                        rawUsername = clean,
+                        email = authOutcome.email,
+                        passwordHash = effectiveHash,
+                        verifiedAtEpochMs = verifiedAt
+                    )
+                    operatorSessionFlow.value = updated
+                    lastOperatorFlow.value = updated.activeAccountName
+                    productPreferences.saveLastOperator(updated.activeAccountName)
+                    applyRememberCredentialsChoice(
+                        accountName = clean,
+                        rawPassword = rawPassword,
+                        rememberCredentials = rememberCredentials
+                    )
+                    notifyFirebaseAuthStateChanged()
+
+                    viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
+                        cloudRepository.upsertVerifiedUserProfile(
+                            username = clean,
+                            email = authOutcome.email,
+                            passwordHash = effectiveHash,
+                            verifiedAtEpochMs = verifiedAt
+                        )
+                        syncDeviceLicenseWithCloud()
+                    }
+                    UsernamePasswordLoginResult.Success(
+                        accountName = clean,
+                        email = authOutcome.email
+                    )
+                }
+                is SignInExistingUserOutcome.NotYetVerified ->
+                    UsernamePasswordLoginResult.EmailNotYetVerified(authOutcome.email)
+                is SignInExistingUserOutcome.InvalidCredentials ->
+                    UsernamePasswordLoginResult.InvalidPassword
+                is SignInExistingUserOutcome.UserNotFound ->
+                    UsernamePasswordLoginResult.UserNotRegistered(clean)
+                is SignInExistingUserOutcome.Error ->
+                    UsernamePasswordLoginResult.AuthError(authOutcome.message)
+            }
+        }
+
+        // Device already holds a valid verified Firebase session for this exact account:
+        // verify password locally (or re-verify online if changed) before switching/re-entering.
         val localHashMatches = if (verifiedAccount.passwordHash.isNotBlank()) {
             withContext(Dispatchers.Default) {
                 PasswordHashUtil.verifyPassword(rawPassword, verifiedAccount.passwordHash)
@@ -1098,116 +1253,50 @@ class SoundingViewModel(
             false
         }
 
-        var effectiveHash = verifiedAccount.passwordHash
-        var signedInViaFirebaseNow = false
-
         if (!localHashMatches) {
-            // Try online Firebase Auth sign-in (handles post-reset password changes or missing local hash)
-            val canTryCloudAuth = networkMonitor.isCurrentlyOnline() &&
-                EmailVerificationAuthHelper.isValidEmail(verifiedAccount.email)
-            if (canTryCloudAuth) {
-                when (
-                    val authOutcome = withContext(Dispatchers.IO) {
-                        EmailVerificationAuthHelper.signInExistingVerifiedUser(
-                            context = appContext,
-                            rawEmail = verifiedAccount.email,
-                            rawPassword = rawPassword
-                        )
-                    }
-                ) {
-                    is SignInExistingUserOutcome.Verified -> {
-                        signedInViaFirebaseNow = true
-                        effectiveHash = withContext(Dispatchers.Default) {
-                            PasswordHashUtil.hashPassword(rawPassword)
-                        }
-                        val updated = operatorPreferences.saveVerifiedAccount(
-                            rawUsername = clean,
-                            email = authOutcome.email,
-                            passwordHash = effectiveHash,
-                            verifiedAtEpochMs = verifiedAccount.verifiedAtEpochMs.takeIf { it > 0L }
-                                ?: System.currentTimeMillis()
-                        )
-                        operatorSessionFlow.value = updated
-                    }
-                    is SignInExistingUserOutcome.NotYetVerified -> {
-                        return UsernamePasswordLoginResult.EmailNotYetVerified(authOutcome.email)
-                    }
-                    is SignInExistingUserOutcome.InvalidCredentials -> {
-                        return UsernamePasswordLoginResult.InvalidPassword
-                    }
-                    is SignInExistingUserOutcome.UserNotFound -> {
-                        if (verifiedAccount.passwordHash.isBlank()) {
-                            return UsernamePasswordLoginResult.InvalidPassword
-                        }
-                        return UsernamePasswordLoginResult.InvalidPassword
-                    }
-                    is SignInExistingUserOutcome.Error -> {
-                        if (verifiedAccount.passwordHash.isNotBlank()) {
-                            return UsernamePasswordLoginResult.InvalidPassword
-                        }
-                        return UsernamePasswordLoginResult.AuthError(authOutcome.message)
-                    }
-                }
-            } else if (verifiedAccount.passwordHash.isBlank()) {
-                // Offline migration for legacy verified account created before mandatory passwords
-                if (rawPassword.length < EmailVerificationAuthHelper.MIN_PASSWORD_LENGTH) {
-                    return UsernamePasswordLoginResult.PasswordTooShortForMigration
-                }
-                effectiveHash = withContext(Dispatchers.Default) {
-                    PasswordHashUtil.hashPassword(rawPassword)
-                }
-                val updated = operatorPreferences.updateVerifiedAccountPasswordHash(clean, effectiveHash)
-                operatorSessionFlow.value = updated
-            } else {
+            if (!networkMonitor.isCurrentlyOnline()) {
                 return UsernamePasswordLoginResult.InvalidPassword
+            }
+            when (
+                val authOutcome = withContext(Dispatchers.IO) {
+                    EmailVerificationAuthHelper.signInExistingVerifiedUser(
+                        context = appContext,
+                        rawEmail = verifiedAccount.email,
+                        rawPassword = rawPassword
+                    )
+                }
+            ) {
+                is SignInExistingUserOutcome.Verified -> {
+                    val freshHash = withContext(Dispatchers.Default) {
+                        PasswordHashUtil.hashPassword(rawPassword)
+                    }
+                    operatorSessionFlow.value = operatorPreferences.saveVerifiedAccount(
+                        rawUsername = clean,
+                        email = authOutcome.email,
+                        passwordHash = freshHash,
+                        verifiedAtEpochMs = verifiedAccount.verifiedAtEpochMs.takeIf { it > 0L }
+                            ?: System.currentTimeMillis()
+                    )
+                    notifyFirebaseAuthStateChanged()
+                }
+                is SignInExistingUserOutcome.NotYetVerified ->
+                    return UsernamePasswordLoginResult.EmailNotYetVerified(authOutcome.email)
+                is SignInExistingUserOutcome.InvalidCredentials,
+                is SignInExistingUserOutcome.UserNotFound ->
+                    return UsernamePasswordLoginResult.InvalidPassword
+                is SignInExistingUserOutcome.Error ->
+                    return UsernamePasswordLoginResult.AuthError(authOutcome.message)
             }
         }
 
-        // 4. Immediately persist active login session (isLoggedIn = true) locally for OFFLINE • LOKAL safety
-        loginOrSwitchAccount(clean)
+        loginOrSwitchAccount(clean) ?: return UsernamePasswordLoginResult.AuthError(
+            appContext.getString(R.string.auth_firebase_session_required)
+        )
         applyRememberCredentialsChoice(
             accountName = clean,
             rawPassword = rawPassword,
             rememberCredentials = rememberCredentials
         )
-
-        // 5. Non-blocking background sync with Firebase Auth & Firestore users/{username} when online
-        if (networkMonitor.isCurrentlyOnline()) {
-            val targetEmail = verifiedAccount.email
-            val hashToSync = effectiveHash
-            val verifiedAt = verifiedAccount.verifiedAtEpochMs.takeIf { it > 0L } ?: System.currentTimeMillis()
-            viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
-                if (!signedInViaFirebaseNow && EmailVerificationAuthHelper.isValidEmail(targetEmail)) {
-                    val currentEmail = runCatching { auth?.currentUser?.email.orEmpty() }.getOrDefault("")
-                    if (currentEmail.isBlank() || !currentEmail.equals(targetEmail, ignoreCase = true)) {
-                        runCatching {
-                            EmailVerificationAuthHelper.signInExistingVerifiedUser(
-                                context = appContext,
-                                rawEmail = targetEmail,
-                                rawPassword = rawPassword
-                            )
-                        }
-                    } else {
-                        runCatching {
-                            EmailVerificationAuthHelper.syncBackgroundFirebaseSession(
-                                context = appContext,
-                                expectedEmail = targetEmail
-                            )
-                        }
-                    }
-                }
-                if (cloudRepository.currentUserUid() != null && hashToSync.isNotBlank()) {
-                    cloudRepository.upsertVerifiedUserProfile(
-                        username = clean,
-                        email = targetEmail,
-                        passwordHash = hashToSync,
-                        verifiedAtEpochMs = verifiedAt
-                    )
-                    syncDeviceLicenseWithCloud()
-                }
-            }
-        }
-
         return UsernamePasswordLoginResult.Success(
             accountName = clean,
             email = verifiedAccount.email
@@ -1216,55 +1305,41 @@ class SoundingViewModel(
 
     /**
      * Direct Email + Password login and recovery path:
-     * Authenticates with Firebase Auth (or local cache when offline), restores/recovers the
-     * operator's username from Firestore by uid/email if missing locally, and persists the session.
+     * Enforces mandatory online Firebase Auth sign-in whenever the device does not already hold
+     * an active, verified Firebase Auth session for [cleanEmail].
      */
     private suspend fun authenticateByEmailAndPassword(
         cleanEmail: String,
         rawPassword: String,
         rememberCredentials: Boolean = true
     ): UsernamePasswordLoginResult {
+        val activeFirebase = readActiveFirebaseSnapshot()
         val localMatch = operatorSessionFlow.value.findVerifiedAccountByEmail(cleanEmail)
-        if (localMatch != null && localMatch.passwordHash.isNotBlank()) {
+        val hasMatchingFirebaseSession = activeFirebase.isValidVerifiedSession &&
+            activeFirebase.email.equals(cleanEmail, ignoreCase = true)
+
+        if (hasMatchingFirebaseSession && localMatch != null && localMatch.passwordHash.isNotBlank()) {
             val localOk = withContext(Dispatchers.Default) {
                 PasswordHashUtil.verifyPassword(rawPassword, localMatch.passwordHash)
             }
             if (localOk) {
-                loginOrSwitchAccount(localMatch.accountName)
+                loginOrSwitchAccount(localMatch.accountName) ?: return UsernamePasswordLoginResult.AuthError(
+                    appContext.getString(R.string.auth_firebase_session_required)
+                )
                 applyRememberCredentialsChoice(
                     accountName = localMatch.accountName,
                     rawPassword = rawPassword,
                     rememberCredentials = rememberCredentials
                 )
-                if (networkMonitor.isCurrentlyOnline()) {
-                    viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
-                        val currentEmail = runCatching { auth?.currentUser?.email.orEmpty() }.getOrDefault("")
-                        if (!currentEmail.equals(cleanEmail, ignoreCase = true)) {
-                            runCatching {
-                                EmailVerificationAuthHelper.signInExistingVerifiedUser(
-                                    context = appContext,
-                                    rawEmail = cleanEmail,
-                                    rawPassword = rawPassword
-                                )
-                            }
-                        }
-                        if (cloudRepository.currentUserUid() != null) {
-                            cloudRepository.upsertVerifiedUserProfile(
-                                username = localMatch.accountName,
-                                email = cleanEmail,
-                                passwordHash = localMatch.passwordHash,
-                                verifiedAtEpochMs = localMatch.verifiedAtEpochMs.takeIf { it > 0L }
-                                    ?: System.currentTimeMillis()
-                            )
-                            syncDeviceLicenseWithCloud()
-                        }
-                    }
-                }
                 return UsernamePasswordLoginResult.Success(localMatch.accountName, cleanEmail)
             }
         }
 
-        // Authenticate via Firebase Auth when online (recovers missing local or Firestore username mapping)
+        if (!networkMonitor.isCurrentlyOnline()) {
+            return UsernamePasswordLoginResult.OfflineRequired
+        }
+
+        // Authenticate online via Firebase Auth before granting any menu access
         val signInOutcome = withContext(Dispatchers.IO) {
             EmailVerificationAuthHelper.signInExistingVerifiedUser(
                 context = appContext,
@@ -1307,6 +1382,7 @@ class SoundingViewModel(
                     rawPassword = rawPassword,
                     rememberCredentials = rememberCredentials
                 )
+                notifyFirebaseAuthStateChanged()
 
                 viewModelScope.launch(Dispatchers.IO + safeCoroutineHandler) {
                     cloudRepository.upsertVerifiedUserProfile(
@@ -1436,6 +1512,11 @@ class SoundingViewModel(
         passwordHash: String = "",
         rawPasswordToRemember: String? = null
     ): String? {
+        // Fail-closed Auth Gate: NEVER unlock main menus unless Firebase Auth holds an active,
+        // email-verified user session on this device.
+        val activeFirebase = readActiveFirebaseSnapshot()
+        if (!activeFirebase.isValidVerifiedSession) return null
+
         val clean = OperatorIdentityFormatter.sanitizeUsername(rawUsername)
         if (clean.isEmpty()) return null
         val verifiedAt = System.currentTimeMillis()
@@ -1450,6 +1531,7 @@ class SoundingViewModel(
         lastOperatorFlow.value = updatedSession.activeAccountName
         productPreferences.saveLastOperator(updatedSession.activeAccountName)
         cloudErrorFlow.value = null
+        notifyFirebaseAuthStateChanged()
 
         if (!rawPasswordToRemember.isNullOrEmpty()) {
             runCatching {

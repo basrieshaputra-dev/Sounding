@@ -459,6 +459,21 @@ class OperatorPreferences(context: Context) {
         return loadSession()
     }
 
+    /**
+     * Clears any stale local logged-in flag when Firebase Authentication has no active/verified
+     * user session on this device (e.g. fresh device or revoked session), enforcing the Auth Gate
+     * while preserving local saved account list for convenience.
+     */
+    fun clearStaleUnauthenticatedSession(): OperatorSession {
+        safeEdit {
+            putBoolean(KEY_IS_LOGGED_IN, false)
+            remove(KEY_ACTIVE_ACCOUNT_NAME)
+            remove(KEY_LEGACY_ACTIVE_OPERATOR_ID)
+            remove(KEY_ACTIVE_OPERATOR_EMAIL)
+        }
+        return loadSession()
+    }
+
     fun clearActiveAccount(): OperatorSession = logoutSession()
 
     fun removeSavedAccountName(accountName: String): OperatorSession {

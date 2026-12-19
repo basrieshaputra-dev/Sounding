@@ -64,8 +64,13 @@ object AppUpdateNotifier {
             }
             ensureNotificationChannel(context)
 
-            val targetUrl = release.bestDownloadUrl.takeIf { AppUpdateChecker.isSafeReleaseUrl(it) }
-                ?: AppUpdateChecker.GITHUB_RELEASES_PAGE_URL
+            val targetUrl = release.bestDownloadUrl.takeIf { url ->
+                if (release.allowDirectHttpsDownload) {
+                    AppUpdateChecker.isSafeDirectDownloadUrl(url)
+                } else {
+                    AppUpdateChecker.isSafeReleaseUrl(url)
+                }
+            } ?: AppUpdateChecker.GITHUB_RELEASES_PAGE_URL
 
             val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

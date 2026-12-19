@@ -667,5 +667,46 @@ test("optional sectionId is accepted on create/update while legacy documents wit
   );
 });
 
+test("app_config/app_update: direct get allowed for version gate, collection list and all client writes denied", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext("alice").firestore();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("app_config").doc("app_update").set({
+      latest_version_code: 12,
+      min_required_version_code: 11,
+      version_name: "1.0.11",
+      download_url: "https://github.com/basrieshaputra-dev/Sounding/releases/latest",
+      release_notes: "Perbaikan stabilitas & fitur force update",
+    });
+  });
+
+  // Direct get succeeds both before login (startup gate) and after login
+  await assertSucceeds(unauthDb.collection("app_config").doc("app_update").get());
+  await assertSucceeds(aliceDb.collection("app_config").doc("app_update").get());
+
+  // Enumeration of app_config collection and reads of arbitrary config docs are denied
+  await assertFails(unauthDb.collection("app_config").get());
+  await assertFails(aliceDb.collection("app_config").get());
+  await assertFails(aliceDb.collection("app_config").doc("other_secret_config").get());
+
+  // Client create, update, and delete are strictly denied (admin console only)
+  await assertFails(
+    unauthDb.collection("app_config").doc("app_update").set({
+      latest_version_code: 99,
+      min_required_version_code: 99,
+      version_name: "9.9.9",
+      download_url: "https://evil.example.com/fake.apk",
+      release_notes: "tampered",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("app_config").doc("app_update").update({
+      min_required_version_code: 1,
+    })
+  );
+  await assertFails(aliceDb.collection("app_config").doc("app_update").delete());
+});
+
 
 

@@ -1066,9 +1066,23 @@ private fun StokAwalCard(
 ) {
     val extras = SoundingThemeExtras.colors
     val preblend = remember(rows) { orderFieldGroupRows(rows, TankGroup.PREBLEND, FIELD_GRID_PREBLEND_ORDER) }
+    val preblendCanonical = remember(rows) { orderFieldGroupRows(rows, TankGroup.PREBLEND, ShiftDraftEngine.PREBLEND_TANKS) }
     val tower = remember(rows) { orderFieldGroupRows(rows, TankGroup.TOWERTANK, FIELD_GRID_TOWERTANK_ORDER) }
+    val towerCanonical = remember(rows) { orderFieldGroupRows(rows, TankGroup.TOWERTANK, ShiftDraftEngine.TOWERTANK_TANKS) }
     val maxCount = maxOf(preblend.size, tower.size)
     val totalAwalKg = ShiftDraftEngine.totalInitialKg(rows)
+    val preblendSubtotalKg = remember(preblendCanonical) {
+        ShiftDraftEngine.totalInitialKg(preblendCanonical, TankGroup.PREBLEND)
+    }
+    val preblendOilTotals = remember(preblendCanonical) {
+        ShiftDraftEngine.summarizeInitialOilTotals(preblendCanonical, TankGroup.PREBLEND)
+    }
+    val towerSubtotalKg = remember(towerCanonical) {
+        ShiftDraftEngine.totalInitialKg(towerCanonical, TankGroup.TOWERTANK)
+    }
+    val towerOilTotals = remember(towerCanonical) {
+        ShiftDraftEngine.summarizeInitialOilTotals(towerCanonical, TankGroup.TOWERTANK)
+    }
 
     Surface(
         modifier = Modifier
@@ -1126,11 +1140,14 @@ private fun StokAwalCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (left != null) {
+                        val initialOil = ShiftDraftEngine.resolveInitialOilType(left)
                         FieldTankStockCell(
                             row = left,
                             rawQuantity = left.sAwal.quantityKg,
                             capacityTon = capacitiesTon[left.tankId] ?: 30,
-                            showProductLabel = left.oilType.isNotBlank(),
+                            showProductLabel = true,
+                            oilTypeOverride = initialOil,
+                            showOilEvenWhenEmpty = true,
                             testTag = "draft_awal_${left.tankId}",
                             enabled = !isEditLocked,
                             onClick = { onEditTank(left) },
@@ -1140,11 +1157,14 @@ private fun StokAwalCard(
                         Spacer(modifier = Modifier.weight(1f))
                     }
                     if (right != null) {
+                        val initialOil = ShiftDraftEngine.resolveInitialOilType(right)
                         FieldTankStockCell(
                             row = right,
                             rawQuantity = right.sAwal.quantityKg,
                             capacityTon = capacitiesTon[right.tankId] ?: 60,
-                            showProductLabel = right.oilType.isNotBlank(),
+                            showProductLabel = true,
+                            oilTypeOverride = initialOil,
+                            showOilEvenWhenEmpty = true,
                             testTag = "draft_awal_${right.tankId}",
                             enabled = !isEditLocked,
                             onClick = { onEditTank(right) },
@@ -1154,6 +1174,114 @@ private fun StokAwalCard(
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
+            }
+
+            // Preblend Stok Awal Breakdown by Jenis Oil + Subtotal Awal
+            StokAwalOilGroupSummaryCard(
+                title = stringResource(R.string.draft_preblend_awal_oil_summary_title),
+                subtotalLabel = stringResource(R.string.draft_preblend_subtotal_awal),
+                oilTotals = preblendOilTotals,
+                subtotalKg = preblendSubtotalKg,
+                cardTag = "draft_preblend_awal_oil_summary",
+                subtotalTag = "draft_preblend_awal_subtotal",
+                oilTagPrefix = "draft_preblend_awal_oil_"
+            )
+
+            // Towertank & T.50 Stok Awal Breakdown by Jenis Oil + Subtotal Awal
+            StokAwalOilGroupSummaryCard(
+                title = stringResource(R.string.draft_tower_awal_oil_summary_title),
+                subtotalLabel = stringResource(R.string.draft_tower_subtotal_awal),
+                oilTotals = towerOilTotals,
+                subtotalKg = towerSubtotalKg,
+                cardTag = "draft_tower_awal_oil_summary",
+                subtotalTag = "draft_tower_awal_subtotal",
+                oilTagPrefix = "draft_tower_awal_oil_"
+            )
+        }
+    }
+}
+
+@Composable
+private fun StokAwalOilGroupSummaryCard(
+    title: String,
+    subtotalLabel: String,
+    oilTotals: List<com.example.data.model.OilStockTotal>,
+    subtotalKg: Long,
+    cardTag: String,
+    subtotalTag: String,
+    oilTagPrefix: String
+) {
+    val extras = SoundingThemeExtras.colors
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(cardTag),
+        shape = RoundedCornerShape(14.dp),
+        color = extras.innerContainer,
+        border = BorderStroke(1.dp, extras.cardBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.4.sp
+                ),
+                color = extras.onSageContainer
+            )
+
+            if (oilTotals.isNotEmpty()) {
+                oilTotals.forEach { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("$oilTagPrefix${item.oilType.lowercase().replace(' ', '_')}"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = item.oilType,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${SoundingFormatters.formatIndonesianInteger(item.totalKg)} kg (${SoundingFormatters.formatTon(item.totalTon)} Ton)",
+                            style = MonoTypography.badge.copy(fontWeight = FontWeight.Bold),
+                            color = extras.sagePrimary
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = if (oilTotals.isNotEmpty()) 4.dp else 0.dp)
+                    .testTag(subtotalTag),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = subtotalLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "${SoundingFormatters.formatIndonesianInteger(subtotalKg)} kg (${SoundingFormatters.formatTon(subtotalKg / 1000.0)} Ton)",
+                    style = MonoTypography.badge.copy(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    color = extras.amberTextReadable
+                )
             }
         }
     }
@@ -1208,6 +1336,8 @@ private fun FieldTankStockCell(
     capacityTon: Int,
     showProductLabel: Boolean,
     testTag: String,
+    oilTypeOverride: String? = null,
+    showOilEvenWhenEmpty: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1243,12 +1373,16 @@ private fun FieldTankStockCell(
         if (extras.isDark) extras.onSageContainer else extras.onSagePrimary
     }
 
-    val productSummary = remember(row.oilType, row.summaryNote) {
-        val oil = com.example.data.CalibrationEngine.normalizeProductName(row.oilType)
+    val productSummary = remember(oilTypeOverride, row.oilType, row.summaryNote) {
+        val oil = if (oilTypeOverride != null) {
+            com.example.data.CalibrationEngine.normalizeProductName(oilTypeOverride)
+        } else {
+            com.example.data.CalibrationEngine.normalizeProductName(row.oilType)
+        }
         val note = row.summaryNote.trim()
         when {
             oil.isNotEmpty() -> oil
-            note.isNotEmpty() -> note
+            oilTypeOverride == null && note.isNotEmpty() -> note
             else -> ""
         }
     }
@@ -1291,14 +1425,14 @@ private fun FieldTankStockCell(
                     )
                 }
 
-                if (isFilled && showProductLabel && productSummary.isNotEmpty()) {
+                if (showProductLabel && productSummary.isNotEmpty() && (isFilled || showOilEvenWhenEmpty)) {
                     Text(
                         text = productSummary,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (isFilled) MaterialTheme.colorScheme.onSurfaceVariant else extras.emptyValueInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 6.dp)

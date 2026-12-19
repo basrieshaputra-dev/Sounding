@@ -222,4 +222,106 @@ class ShiftDraftEngineTest {
         org.junit.Assert.assertFalse(ShiftDraftEngine.isDraftEditLocked(malamDraft, beforeDeadline, wib))
         assertTrue(ShiftDraftEngine.isDraftEditLocked(malamDraft, afterDeadline, wib))
     }
+
+    @Test
+    fun summarizesPreblendInitialOilTotalsExcludingEmptyAndSupportingManualOilOverride() {
+        val rows = listOf(
+            com.example.data.model.TankShiftDraftRow(
+                tankId = "T.101",
+                group = TankGroup.PREBLEND,
+                oilType = "RBDPS",
+                sAwal = SoundingPointDraft(quantityKg = "24.500", oilType = "RBDPO")
+            ),
+            com.example.data.model.TankShiftDraftRow(
+                tankId = "T.111",
+                group = TankGroup.PREBLEND,
+                oilType = "rbdpo",
+                sAwal = SoundingPointDraft(quantityKg = "15.500")
+            ),
+            com.example.data.model.TankShiftDraftRow(
+                tankId = "T.102",
+                group = TankGroup.PREBLEND,
+                oilType = "RHKO",
+                sAwal = SoundingPointDraft(quantityKg = "18.250", oilType = "RHKO")
+            ),
+            com.example.data.model.TankShiftDraftRow(
+                tankId = "T.112",
+                group = TankGroup.PREBLEND,
+                oilType = "RHKS",
+                sAwal = SoundingPointDraft(quantityKg = "Empty", oilType = "RHKS")
+            ),
+            com.example.data.model.TankShiftDraftRow(
+                tankId = "T.121",
+                group = TankGroup.PREBLEND,
+                oilType = "RHKL",
+                sAwal = SoundingPointDraft(quantityKg = "-")
+            ),
+            com.example.data.model.TankShiftDraftRow(
+                tankId = "T.122",
+                group = TankGroup.PREBLEND,
+                oilType = "",
+                sAwal = SoundingPointDraft(quantityKg = "12.000", oilType = "SH 36-39")
+            ),
+            com.example.data.model.TankShiftDraftRow(
+                tankId = "T.171",
+                group = TankGroup.TOWERTANK,
+                oilType = "RBDPO",
+                sAwal = SoundingPointDraft(quantityKg = "50.000", oilType = "RBDPO")
+            ),
+            com.example.data.model.TankShiftDraftRow(
+                tankId = "T.172",
+                group = TankGroup.TOWERTANK,
+                oilType = "RBDPO",
+                sAwal = SoundingPointDraft(quantityKg = "30.500", oilType = "rbdpo")
+            ),
+            com.example.data.model.TankShiftDraftRow(
+                tankId = "T.173",
+                group = TankGroup.TOWERTANK,
+                oilType = "RHKS",
+                sAwal = SoundingPointDraft(quantityKg = "Empty", oilType = "RHKS")
+            ),
+            com.example.data.model.TankShiftDraftRow(
+                tankId = "T.50",
+                group = TankGroup.TOWERTANK,
+                oilType = "",
+                sAwal = SoundingPointDraft(quantityKg = "19.840", oilType = "CBS")
+            )
+        )
+
+        // Independent sAwal.oilType takes priority over row.oilType, with fallback when blank
+        assertEquals("RBDPO", ShiftDraftEngine.resolveInitialOilType(rows[0]))
+        assertEquals("rbdpo", ShiftDraftEngine.resolveInitialOilType(rows[1]))
+        assertEquals("SH 36-39", ShiftDraftEngine.resolveInitialOilType(rows[5]))
+        assertEquals("CBS", ShiftDraftEngine.resolveInitialOilType(rows[9]))
+
+        // Grouped Preblend oil totals exclude Empty, "-", and Towertank rows
+        val totals = ShiftDraftEngine.summarizeInitialOilTotals(rows, TankGroup.PREBLEND)
+        assertEquals(3, totals.size)
+        assertEquals("RBDPO", totals[0].oilType)
+        assertEquals(40_000L, totals[0].totalKg)
+        assertEquals(40.0, totals[0].totalTon, 0.0001)
+
+        assertEquals("RHKO", totals[1].oilType)
+        assertEquals(18_250L, totals[1].totalKg)
+        assertEquals(18.25, totals[1].totalTon, 0.0001)
+
+        assertEquals("SH 36-39", totals[2].oilType)
+        assertEquals(12_000L, totals[2].totalKg)
+        assertEquals(12.0, totals[2].totalTon, 0.0001)
+
+        // Grouped Towertank & T.50 oil totals exclude Empty and Preblend rows
+        val towerTotals = ShiftDraftEngine.summarizeInitialOilTotals(rows, TankGroup.TOWERTANK)
+        assertEquals(2, towerTotals.size)
+        assertEquals("RBDPO", towerTotals[0].oilType)
+        assertEquals(80_500L, towerTotals[0].totalKg)
+        assertEquals(80.5, towerTotals[0].totalTon, 0.0001)
+
+        assertEquals("CBS", towerTotals[1].oilType)
+        assertEquals(19_840L, towerTotals[1].totalKg)
+        assertEquals(19.84, towerTotals[1].totalTon, 0.0001)
+
+        // Overall SUBTOTAL AWAL for both Preblend and Towertank remains intact
+        assertEquals(70_250L, ShiftDraftEngine.totalInitialKg(rows, TankGroup.PREBLEND))
+        assertEquals(100_340L, ShiftDraftEngine.totalInitialKg(rows, TankGroup.TOWERTANK))
+    }
 }

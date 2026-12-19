@@ -71,13 +71,22 @@ data class SoundingPointDraft(
     val tempC: String = "",
     val quantityKg: String = "",
     val timestampLabel: String = "",
-    val sourceLogId: Long? = null
+    val sourceLogId: Long? = null,
+    val oilType: String = ""
 ) {
     val isEmptyOrDash: Boolean
         get() {
             val trimmed = quantityKg.trim()
             return trimmed.isEmpty() || trimmed == "-" || trimmed.equals("empty", ignoreCase = true)
         }
+}
+
+data class OilStockTotal(
+    val oilType: String,
+    val totalKg: Long
+) {
+    val totalTon: Double
+        get() = totalKg / 1000.0
 }
 
 data class TankShiftDraftRow(
@@ -280,6 +289,7 @@ object ShiftDraftEngine {
             ""
         }
         val qtyFormatted = SoundingFormatters.formatIndonesianInteger(log.stockKg)
+        val normalizedOil = CalibrationEngine.normalizeProductName(log.product)
         if (log.isManualKg) {
             return SoundingPointDraft(
                 soundingCm = "-",
@@ -291,7 +301,8 @@ object ShiftDraftEngine {
                 tempC = "-",
                 quantityKg = qtyFormatted,
                 timestampLabel = timeText,
-                sourceLogId = log.id
+                sourceLogId = log.id,
+                oilType = normalizedOil
             )
         }
         return SoundingPointDraft(
@@ -304,7 +315,8 @@ object ShiftDraftEngine {
             tempC = SoundingFormatters.formatCompact(log.temp),
             quantityKg = qtyFormatted,
             timestampLabel = timeText,
-            sourceLogId = log.id
+            sourceLogId = log.id,
+            oilType = normalizedOil
         )
     }
 
@@ -339,6 +351,47 @@ object ShiftDraftEngine {
             SoundingFormatters.formatIndonesianInteger(parsed)
         } else {
             trimmed
+        }
+    }
+
+    fun resolveInitialOilType(row: TankShiftDraftRow): String {
+        val pointOil = CalibrationEngine.normalizeProductName(row.sAwal.oilType)
+        if (pointOil.isNotEmpty()) return pointOil
+        return CalibrationEngine.normalizeProductName(row.oilType)
+    }
+
+    fun resolveFinalOilType(row: TankShiftDraftRow): String {
+        val pointOil = CalibrationEngine.normalizeProductName(row.sAkhir.oilType)
+        if (pointOil.isNotEmpty()) return pointOil
+        return CalibrationEngine.normalizeProductName(row.oilType)
+    }
+
+    /**
+     * Groups initial stock (Stok Awal) quantities by Jenis Oil for filled tanks only (quantity > 0 kg).
+     * Grouping is case-insensitive while preserving the first encountered canonical label.
+     */
+    fun summarizeInitialOilTotals(
+        rows: List<TankShiftDraftRow>,
+        group: TankGroup? = TankGroup.PREBLEND
+    ): List<OilStockTotal> {
+        val orderedTotals = LinkedHashMap<String, Pair<String, Long>>()
+        rows
+            .filter { group == null || it.group == group }
+            .forEach { row ->
+                val qtyKg = parseQuantityKg(row.sAwal.quantityKg)
+                if (qtyKg <= 0L) return@forEach
+                val oilLabel = resolveInitialOilType(row).trim()
+                if (oilLabel.isEmpty()) return@forEach
+                val key = oilLabel.uppercase(java.util.Locale.ROOT)
+                val existing = orderedTotals[key]
+                if (existing == null) {
+                    orderedTotals[key] = oilLabel to qtyKg
+                } else {
+                    orderedTotals[key] = existing.first to (existing.second + qtyKg)
+                }
+            }
+        return orderedTotals.values.map { (label, kg) ->
+            OilStockTotal(oilType = label, totalKg = kg)
         }
     }
 

@@ -29,11 +29,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Business
-import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Verified
@@ -68,7 +68,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -316,10 +318,10 @@ fun AboutScreen(
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
                 .verticalScroll(scrollState)
-                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 20.dp),
+                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            // 1. Compact Executive Hero Card with Prominent Developer Identity above the fold
+            // 1. Unified Dark-Green Executive Hero Card: App Identity + Tentang aplikasi + Developer Deploy
             AboutHeroIdentityCard(
                 safeLicense = safeLicense,
                 appVersionLabel = appVersionLabel
@@ -357,11 +359,6 @@ fun AboutScreen(
                     }
                 }
             )
-
-            // 3. Compact Overview & Functions Card
-            AboutOverviewCard()
-
-            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 
@@ -538,7 +535,105 @@ private fun AboutHeroIdentityCard(
                 }
             }
 
-            // Prominent Developer Identity & Deployment Panel (immediately visible above the fold)
+            HorizontalDivider(color = Color.White.copy(alpha = 0.16f))
+
+            // Tentang aplikasi narrative + italicized Albert Einstein quote inside dark-green hero card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("about_application_note_card"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = extras.headerSubtitleAccent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.about_app_card_title),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp
+                        ),
+                        color = Color.White
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.about_app_card_paragraph_1),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    ),
+                    color = Color.White.copy(alpha = 0.94f)
+                )
+
+                Text(
+                    text = stringResource(R.string.about_app_card_paragraph_2),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    ),
+                    color = Color.White.copy(alpha = 0.86f)
+                )
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AboutInnerShape,
+                    color = Color.Black.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 11.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .width(3.dp)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(extras.headerSubtitleAccent)
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.about_app_card_quote),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.5.sp,
+                                    fontStyle = FontStyle.Italic,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = Color.White
+                            )
+                            Text(
+                                text = stringResource(R.string.about_app_card_quote_author),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontStyle = FontStyle.Italic,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = extras.headerSubtitleAccent,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.End
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Bottom-centered Developer Identity & Deployment section (avatar centered at bottom)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -547,20 +642,59 @@ private fun AboutHeroIdentityCard(
                 color = Color.Black.copy(alpha = 0.24f),
                 border = BorderStroke(1.dp, extras.headerSubtitleAccent.copy(alpha = 0.48f))
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(11.dp)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
+                    Text(
+                        text = stringResource(R.string.about_section_developer),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.35.sp
+                        ),
+                        color = Color.White.copy(alpha = 0.80f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = stringResource(R.string.splash_deployed_author),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp,
+                            lineHeight = 19.sp
+                        ),
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.about_dev_dept_short),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = extras.headerSubtitleAccent,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("about_hero_developer_dept")
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
                     Surface(
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(64.dp)
                             .testTag("about_developer_avatar"),
                         shape = CircleShape,
                         color = Color.White.copy(alpha = 0.14f),
-                        border = BorderStroke(1.5.dp, extras.headerSubtitleAccent.copy(alpha = 0.78f))
+                        border = BorderStroke(2.dp, extras.headerSubtitleAccent.copy(alpha = 0.85f)),
+                        shadowElevation = 2.dp
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_developer_avatar),
@@ -570,44 +704,6 @@ private fun AboutHeroIdentityCard(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(CircleShape)
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.about_section_developer),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.3.sp
-                            ),
-                            color = Color.White.copy(alpha = 0.78f),
-                            maxLines = 1
-                        )
-                        Text(
-                            text = stringResource(R.string.splash_deployed_author),
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 14.5.sp,
-                                lineHeight = 18.sp
-                            ),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = stringResource(R.string.about_dev_dept_short),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = extras.headerSubtitleAccent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("about_hero_developer_dept")
                         )
                     }
                 }
@@ -1087,50 +1183,6 @@ private fun AboutLicenseSection(
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AboutOverviewCard() {
-    val extras = SoundingThemeExtras.colors
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("about_summary_card"),
-        shape = AboutCardShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, extras.cardBorder),
-        shadowElevation = if (extras.isDark) 0.dp else 1.5.dp
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 13.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            CompactSectionTitleRow(
-                icon = Icons.Filled.Calculate,
-                title = stringResource(R.string.about_section_overview_and_functions),
-                accentColor = extras.interactiveAccent
-            )
-
-            // Professional About narrative
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("about_narrative_card")
-            ) {
-                Text(
-                    text = stringResource(R.string.about_paragraph_compact),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 12.sp,
-                        lineHeight = 17.5.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
             }
         }
     }

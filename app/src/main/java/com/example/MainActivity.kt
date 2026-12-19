@@ -17,10 +17,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -114,6 +110,7 @@ import com.example.ui.components.AnimatedGradientBottomNav
 import com.example.ui.components.AnimatedGradientNavRail
 import com.example.ui.components.ExportDraftJpgBottomSheet
 import com.example.ui.components.ExportJpgReportSheet
+import com.example.ui.components.ForceUpdateBlockingScreen
 import com.example.ui.components.UpdateAvailableBanner
 import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.screens.AboutScreen
@@ -175,7 +172,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AppCheckInitializer.configureAppCheck(this, intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching {
                 splashScreen.setOnExitAnimationListener { splashScreenView ->
@@ -183,6 +179,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        AppCheckInitializer.configureAppCheck(this, intent)
         FirebaseSafeProvider.ensureInitialized(applicationContext)
         DisplayPreferences.ensureLoaded(applicationContext)
         PhotoReportStore.ensureLoaded(applicationContext)
@@ -231,14 +228,15 @@ class MainActivity : ComponentActivity() {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
                         PhotoReportStore.reloadFromDisk(applicationContext)
+                        updateViewModel.retryAutomaticCheckIfNeededOnResume()
                     }
                 }
                 rootLifecycleOwner.lifecycle.addObserver(observer)
                 onDispose { rootLifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
-            LaunchedEffect(shortcutCameraTrigger, uiState.isOperatorLoggedIn) {
-                if (shortcutCameraTrigger && uiState.isOperatorLoggedIn) {
+            LaunchedEffect(shortcutCameraTrigger, uiState.isOperatorLoggedIn, updateUiState.isForceUpdateRequired) {
+                if (shortcutCameraTrigger && uiState.isOperatorLoggedIn && !updateUiState.isForceUpdateRequired) {
                     pendingPhotoCameraTrigger.value = false
                     showSplash = false
                     showDisplaySettings = false
@@ -247,9 +245,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(notifOpenReportId, uiState.isOperatorLoggedIn) {
+            LaunchedEffect(notifOpenReportId, uiState.isOperatorLoggedIn, updateUiState.isForceUpdateRequired) {
                 val targetId = notifOpenReportId
-                if (!targetId.isNullOrBlank() && uiState.isOperatorLoggedIn) {
+                if (!targetId.isNullOrBlank() && uiState.isOperatorLoggedIn && !updateUiState.isForceUpdateRequired) {
                     pendingOpenPhotoReportId.value = null
                     showSplash = false
                     showDisplaySettings = false
@@ -258,12 +256,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(uiState.isOperatorLoggedIn) {
-                if (!uiState.isOperatorLoggedIn) {
+            LaunchedEffect(uiState.isOperatorLoggedIn, updateUiState.isForceUpdateRequired) {
+                if (!uiState.isOperatorLoggedIn || updateUiState.isForceUpdateRequired) {
                     hasEnteredSection = false
                     showPhotoCaptureScreen = false
                     showDisplaySettings = false
                     activeQuickCheckJobId = null
+                    authOverlayRequest = null
                 }
             }
 
@@ -326,7 +325,8 @@ class MainActivity : ComponentActivity() {
             fun openUpdateDownload(release: GitHubReleaseInfo) {
                 val opened = AppUpdateChecker.openUpdateDownloadUrl(
                     context = this@MainActivity,
-                    rawUrl = release.bestDownloadUrl
+                    rawUrl = release.bestDownloadUrl,
+                    allowTrustedDirectHttps = release.allowDirectHttpsDownload
                 )
                 if (!opened) {
                     runCatching {
@@ -340,6 +340,8 @@ class MainActivity : ComponentActivity() {
             }
 
             val showAuthScreen = !uiState.isOperatorLoggedIn || authOverlayRequest != null
+            val forceUpdateRelease = updateUiState.availableRelease
+            val showForceUpdateGate = updateUiState.isForceUpdateRequired && forceUpdateRelease != null
 
             val toggleQuickThemeAction = {
                 DisplayPreferences.toggleQuickTheme(applicationContext, effectiveDarkTheme)
@@ -351,7 +353,19 @@ class MainActivity : ComponentActivity() {
                 displaySettings = displaySettings
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (showAuthScreen) {
+                    if (showForceUpdateGate && forceUpdateRelease != null) {
+                        ForceUpdateBlockingScreen(
+                            currentVersionLabel = updateUiState.currentVersionLabel,
+                            currentVersionCode = updateUiState.currentVersionCode,
+                            minRequiredVersionCode = updateUiState.minRequiredVersionCode,
+                            latestVersionCode = updateUiState.latestVersionCode,
+                            release = forceUpdateRelease,
+                            isRechecking = updateUiState.isForceUpdateRechecking,
+                            recheckError = updateUiState.forceUpdateRecheckError,
+                            onDownloadApk = ::openUpdateDownload,
+                            onRecheckVersion = { updateViewModel.checkForUpdates(isManual = true) }
+                        )
+                    } else if (showAuthScreen) {
                         val req = authOverlayRequest
                         OperatorAuthScreen(
                             verifiedAccounts = uiState.verifiedAccounts,
@@ -361,7 +375,8 @@ class MainActivity : ComponentActivity() {
                             initialEmail = req?.email ?: uiState.activeOperatorEmail,
                             forceRegisterTab = req != null,
                             allowCancelBack = uiState.isOperatorLoggedIn && req != null,
-                            isOnlineRealtime = uiState.isOnlineRealtime,
+                            isNetworkOnline = uiState.isNetworkOnline,
+                            onCheckNetworkOnline = viewModel::isNetworkCurrentlyOnline,
                             onLoadSavedPassword = viewModel::getSavedPasswordForAccount,
                             onForgetSavedAccount = viewModel::forgetSavedAccountCredentials,
                             onLoginWithUsernamePassword = { rawUsername, rawPassword, rememberCredentials ->
@@ -528,11 +543,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    AnimatedVisibility(
-                        visible = showSplash,
-                        enter = EnterTransition.None,
-                        exit = fadeOut(animationSpec = tween(durationMillis = 260))
-                    ) {
+                    if (showSplash) {
                         AppSplashScreen(
                             onSplashFinished = { showSplash = false }
                         )
@@ -540,7 +551,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val dialogRelease = updateUiState.availableRelease
-                if (!showSplash && updateUiState.showUpdateDialog && dialogRelease != null) {
+                if (!showSplash && !showForceUpdateGate && uiState.isOperatorLoggedIn && updateUiState.showUpdateDialog && dialogRelease != null) {
                     UpdateAvailableDialog(
                         currentVersionLabel = updateUiState.currentVersionLabel,
                         release = dialogRelease,

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,24 +10,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -143,9 +152,7 @@ fun UpdateAvailableBanner(
 
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("update_banner_dismiss_button")
+                modifier = Modifier.testTag("update_banner_dismiss_button")
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
@@ -298,6 +305,402 @@ fun UpdateAvailableDialog(
             }
         }
     )
+}
+
+/**
+ * Full-screen non-dismissible Force Update Blocking Gate.
+ * Rendered above all app menus whenever BuildConfig.VERSION_CODE < min_required_version_code.
+ * Disables system Back navigation until the user downloads and installs the required APK version.
+ */
+@Composable
+fun ForceUpdateBlockingScreen(
+    currentVersionLabel: String,
+    currentVersionCode: Int,
+    minRequiredVersionCode: Int,
+    latestVersionCode: Int,
+    release: GitHubReleaseInfo,
+    isRechecking: Boolean,
+    recheckError: String?,
+    onDownloadApk: (GitHubReleaseInfo) -> Unit,
+    onRecheckVersion: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // Strictly block Back navigation so the user cannot bypass the Force Update gate
+    BackHandler(enabled = true) { /* Intentionally blocked until required update is installed */ }
+
+    val extras = SoundingThemeExtras.colors
+    val targetBuildCode = maxOf(latestVersionCode, minRequiredVersionCode)
+    val notesText = release.body.trim().ifEmpty {
+        stringResource(R.string.update_release_notes_fallback)
+    }
+
+    val headerGradient = Brush.verticalGradient(
+        colors = listOf(
+            extras.headerGradientStart,
+            extras.headerGradientMid,
+            extras.headerGradientEnd
+        )
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .testTag("force_update_blocking_screen")
+    ) {
+        // Atmospheric top brand header backdrop
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .background(headerGradient)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Brand identifier pill + By : Basri_syaputra
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.6.sp
+                    ),
+                    color = Color.White
+                )
+                Text(
+                    text = stringResource(R.string.app_header_byline),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.4.sp
+                    ),
+                    color = Color.White.copy(alpha = 0.85f)
+                )
+            }
+
+            // Main Blocking Gate Card
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.2.dp, extras.warningBorder),
+                shadowElevation = if (extras.isDark) 0.dp else 6.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Status Badge + Emblem
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = extras.warningSurface,
+                        border = BorderStroke(1.dp, extras.warningBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = extras.warningText,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.force_update_badge),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.8.sp
+                                ),
+                                color = extras.warningText
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(extras.warningSurface),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SystemUpdate,
+                            contentDescription = null,
+                            tint = extras.warningText,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(R.string.force_update_title),
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 20.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Text(
+                        text = stringResource(R.string.force_update_subtitle),
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+
+                    // Version Transition Comparison Strip
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = extras.innerContainer,
+                        border = BorderStroke(1.dp, extras.cardBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.force_update_current_version_label),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.force_update_build_format,
+                                            currentVersionLabel,
+                                            currentVersionCode
+                                        ),
+                                        style = MonoTypography.badge.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = extras.warningText
+                                    )
+                                }
+
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp)
+                                        .size(18.dp)
+                                )
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.force_update_required_version_label),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.End
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.force_update_build_format,
+                                            release.displayVersion,
+                                            targetBuildCode
+                                        ),
+                                        style = MonoTypography.badge.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                        color = extras.leafAccentReadable,
+                                        textAlign = TextAlign.End
+                                    )
+                                }
+                            }
+
+                            if (minRequiredVersionCode > 0) {
+                                HorizontalDivider(color = extras.cardBorder.copy(alpha = 0.65f))
+                                Text(
+                                    text = stringResource(
+                                        R.string.force_update_min_build_hint,
+                                        minRequiredVersionCode
+                                    ),
+                                    style = MonoTypography.badge.copy(fontSize = 11.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+
+                    // Release Notes Box
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.update_dialog_release_notes_label),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 64.dp, max = 180.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = extras.elevatedSurface,
+                            border = BorderStroke(1.dp, extras.cardBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(12.dp)
+                            ) {
+                                Text(
+                                    text = notesText,
+                                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.testTag("force_update_release_notes")
+                                )
+                            }
+                        }
+                    }
+
+                    if (!recheckError.isNullOrBlank()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = extras.warningSurface,
+                            border = BorderStroke(1.dp, extras.warningBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.WarningAmber,
+                                    contentDescription = null,
+                                    tint = extras.warningText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.force_update_recheck_failed),
+                                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 16.sp),
+                                    color = extras.warningText
+                                )
+                            }
+                        }
+                    }
+
+                    // Primary Download CTA
+                    Button(
+                        onClick = { onDownloadApk(release) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("force_update_download_button"),
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = extras.sagePrimary,
+                            contentColor = extras.onSagePrimary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.force_update_action_download),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp
+                            )
+                        )
+                    }
+
+                    // Secondary Recheck CTA (fail-closed if still below min_required_version_code)
+                    OutlinedButton(
+                        onClick = onRecheckVersion,
+                        enabled = !isRechecking,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("force_update_recheck_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, extras.cardBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) {
+                        if (isRechecking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = extras.sagePrimary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.force_update_rechecking),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.force_update_action_recheck),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = stringResource(R.string.force_update_footer_note),
+                        style = MaterialTheme.typography.labelSmall.copy(lineHeight = 16.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -454,6 +857,10 @@ fun AboutAppUpdateCard(
             val statusText = when (updateState.status) {
                 AppUpdateStatus.IDLE -> stringResource(R.string.about_update_status_idle)
                 AppUpdateStatus.CHECKING -> stringResource(R.string.about_update_status_checking)
+                AppUpdateStatus.FORCE_UPDATE_REQUIRED -> stringResource(
+                    R.string.about_update_status_force_required,
+                    release?.displayVersion ?: "-"
+                )
                 AppUpdateStatus.UP_TO_DATE -> stringResource(
                     R.string.about_update_status_up_to_date,
                     updateState.latestTagSeen.ifBlank { updateState.currentVersionLabel }
@@ -470,17 +877,17 @@ fun AboutAppUpdateCard(
 
             val statusContainerColor = when (updateState.status) {
                 AppUpdateStatus.UPDATE_AVAILABLE, AppUpdateStatus.UP_TO_DATE -> extras.leafContainer
-                AppUpdateStatus.OFFLINE_OR_TIMEOUT, AppUpdateStatus.RATE_LIMITED, AppUpdateStatus.ERROR -> extras.warningSurface
+                AppUpdateStatus.FORCE_UPDATE_REQUIRED, AppUpdateStatus.OFFLINE_OR_TIMEOUT, AppUpdateStatus.RATE_LIMITED, AppUpdateStatus.ERROR -> extras.warningSurface
                 else -> extras.elevatedSurface
             }
             val statusBorderColor = when (updateState.status) {
                 AppUpdateStatus.UPDATE_AVAILABLE, AppUpdateStatus.UP_TO_DATE -> extras.leafAccent.copy(alpha = 0.45f)
-                AppUpdateStatus.OFFLINE_OR_TIMEOUT, AppUpdateStatus.RATE_LIMITED, AppUpdateStatus.ERROR -> extras.warningBorder
+                AppUpdateStatus.FORCE_UPDATE_REQUIRED, AppUpdateStatus.OFFLINE_OR_TIMEOUT, AppUpdateStatus.RATE_LIMITED, AppUpdateStatus.ERROR -> extras.warningBorder
                 else -> extras.cardBorder
             }
             val statusTextColor = when (updateState.status) {
                 AppUpdateStatus.UPDATE_AVAILABLE, AppUpdateStatus.UP_TO_DATE -> extras.onLeafContainer
-                AppUpdateStatus.OFFLINE_OR_TIMEOUT, AppUpdateStatus.RATE_LIMITED, AppUpdateStatus.ERROR -> extras.warningText
+                AppUpdateStatus.FORCE_UPDATE_REQUIRED, AppUpdateStatus.OFFLINE_OR_TIMEOUT, AppUpdateStatus.RATE_LIMITED, AppUpdateStatus.ERROR -> extras.warningText
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             }
 
@@ -500,6 +907,7 @@ fun AboutAppUpdateCard(
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     val statusIcon = when (updateState.status) {
+                        AppUpdateStatus.FORCE_UPDATE_REQUIRED -> Icons.Filled.WarningAmber
                         AppUpdateStatus.UPDATE_AVAILABLE -> Icons.Filled.NewReleases
                         AppUpdateStatus.UP_TO_DATE -> Icons.Filled.CheckCircle
                         AppUpdateStatus.OFFLINE_OR_TIMEOUT, AppUpdateStatus.RATE_LIMITED, AppUpdateStatus.ERROR -> Icons.Filled.CloudOff

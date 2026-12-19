@@ -41,8 +41,6 @@ import com.example.data.model.TankGroup
 import com.example.data.model.TankShiftDraftRow
 import com.example.ui.theme.MonoTypography
 import com.example.ui.theme.SoundingThemeExtras
-import com.example.util.SoundingFormatters
-import kotlin.math.abs
 
 private enum class DetailGroupFilter {
     ALL,
@@ -172,7 +170,6 @@ fun DraftDetailTableSection(
                     } else {
                         MaterialTheme.colorScheme.surface
                     }
-                    val deltaKg = ShiftDraftEngine.computeRowDeltaKg(row)
 
                     Column(
                         modifier = Modifier
@@ -245,35 +242,23 @@ fun DraftDetailTableSection(
                                 )
                             }
 
-                            // Col 12: Keterangan + optional delta badge
+                            // Col 12: Keterangan (operational note/status only; blank when empty)
                             Column(
                                 modifier = Modifier
                                     .width(180.dp)
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                verticalArrangement = Arrangement.Center
                             ) {
-                                if (deltaKg != null) {
-                                    val sign = if (deltaKg > 0L) "+" else "-"
+                                val noteText = row.detailNote.trim().ifBlank { row.summaryNote.trim() }
+                                if (noteText.isNotEmpty()) {
                                     Text(
-                                        text = "Δ $sign${SoundingFormatters.formatIndonesianInteger(abs(deltaKg))} kg",
-                                        style = MonoTypography.badge.copy(fontWeight = FontWeight.Bold),
-                                        color = extras.sagePrimary,
-                                        maxLines = 1,
+                                        text = noteText,
+                                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 15.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                val noteText = row.detailNote.trim().ifBlank { row.summaryNote.trim() }.ifBlank { "-" }
-                                Text(
-                                    text = noteText,
-                                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 15.sp),
-                                    color = if (noteText == "-") {
-                                        extras.emptyValueInk
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
                         }
                     }

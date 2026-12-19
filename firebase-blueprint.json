@@ -224,6 +224,25 @@
         "verifiedAtEpochMs",
         "updatedAt"
       ]
+    },
+    "AppUpdateConfig": {
+      "title": "AppUpdateConfig",
+      "description": "Read-only remote app version policy (latest_version_code, min_required_version_code, version_name, download_url, release_notes) managed by admin without re-releasing the app",
+      "type": "object",
+      "properties": {
+        "latest_version_code": { "type": "integer" },
+        "min_required_version_code": { "type": "integer" },
+        "version_name": { "type": "string" },
+        "download_url": { "type": "string" },
+        "release_notes": { "type": "string" }
+      },
+      "required": [
+        "latest_version_code",
+        "min_required_version_code",
+        "version_name",
+        "download_url",
+        "release_notes"
+      ]
     }
   },
   "auth": {
@@ -253,6 +272,10 @@
     "/users/{username}": {
       "schema": { "$ref": "#/entities/UserAccountProfile" },
       "description": "Verified operator username-to-email and salted password hash mapping"
+    },
+    "/app_config/app_update": {
+      "schema": { "$ref": "#/entities/AppUpdateConfig" },
+      "description": "Admin-managed app update and force-update version gate metadata (client read-only)"
     }
   }
 }

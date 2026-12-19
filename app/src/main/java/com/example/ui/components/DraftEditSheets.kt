@@ -209,8 +209,11 @@ fun TankShiftEditBottomSheet(
     }
 
     var activeTab by remember(row.tankId, initialFocus) { mutableStateOf(initialFocus) }
-    var oilType by remember(row.tankId) {
-        mutableStateOf(CalibrationEngine.normalizeProductName(row.oilType))
+    var sAwalOilType by remember(row.tankId) {
+        mutableStateOf(ShiftDraftEngine.resolveInitialOilType(row))
+    }
+    var sAkhirOilType by remember(row.tankId) {
+        mutableStateOf(ShiftDraftEngine.resolveFinalOilType(row))
     }
     var summaryNote by remember(row.tankId) { mutableStateOf(row.summaryNote) }
     var detailNote by remember(row.tankId) { mutableStateOf(row.detailNote) }
@@ -221,6 +224,7 @@ fun TankShiftEditBottomSheet(
     var showHistoryPicker by remember { mutableStateOf(false) }
 
     val activePoint = if (activeTab == TankEditFocus.S_AWAL) sAwal else sAkhir
+    val activeOilType = if (activeTab == TankEditFocus.S_AWAL) sAwalOilType else sAkhirOilType
     val activeDriver = if (activeTab == TankEditFocus.S_AWAL) sAwalDriver else sAkhirDriver
     fun setActiveDriver(driver: DraftCalcDriver) {
         if (activeTab == TankEditFocus.S_AWAL) {
@@ -229,11 +233,30 @@ fun TankShiftEditBottomSheet(
             sAkhirDriver = driver
         }
     }
+    fun setActiveOilType(nextOil: String) {
+        if (activeTab == TankEditFocus.S_AWAL) {
+            val prevAwal = sAwalOilType
+            sAwalOilType = nextOil
+            sAwal = sAwal.copy(oilType = nextOil)
+            if (sAkhirOilType.isBlank() || sAkhirOilType.equals(prevAwal, ignoreCase = true)) {
+                sAkhirOilType = nextOil
+                sAkhir = sAkhir.copy(oilType = nextOil)
+            }
+        } else {
+            val prevAkhir = sAkhirOilType
+            sAkhirOilType = nextOil
+            sAkhir = sAkhir.copy(oilType = nextOil)
+            if (sAwalOilType.isBlank() && prevAkhir.isBlank()) {
+                sAwalOilType = nextOil
+                sAwal = sAwal.copy(oilType = nextOil)
+            }
+        }
+    }
     fun updateActivePoint(transform: (SoundingPointDraft) -> SoundingPointDraft) {
         if (activeTab == TankEditFocus.S_AWAL) {
-            sAwal = transform(sAwal)
+            sAwal = transform(sAwal).copy(oilType = sAwalOilType)
         } else {
-            sAkhir = transform(sAkhir)
+            sAkhir = transform(sAkhir).copy(oilType = sAkhirOilType)
         }
     }
 
@@ -423,9 +446,9 @@ fun TankShiftEditBottomSheet(
                                     .clickable {
                                         val pt = ShiftDraftEngine.toSoundingPoint(log)
                                         setActiveDriver(DraftCalcDriver.NONE)
-                                        updateActivePoint { pt }
                                         val normProd = CalibrationEngine.normalizeProductName(log.product)
-                                        if (normProd.isNotBlank()) oilType = normProd
+                                        if (normProd.isNotBlank()) setActiveOilType(normProd)
+                                        updateActivePoint { pt }
                                         if (log.note.isNotBlank() && summaryNote.isBlank()) {
                                             summaryNote = log.note.trim()
                                         }
@@ -480,7 +503,7 @@ fun TankShiftEditBottomSheet(
                     updateActivePoint { current ->
                         applyReverseCalculation(
                             point = current.copy(quantityKg = v),
-                            productRaw = oilType,
+                            productRaw = activeOilType,
                             dataset = calibrationDataset,
                             tank = tankSpec
                         )
@@ -495,16 +518,16 @@ fun TankShiftEditBottomSheet(
                 shape = MaterialTheme.shapes.medium
             )
 
-            // Jenis Oil / Produk with 5 quick-select product shortcuts (RPO, RPS, RHKS, RHKO, RHKL)
+            // Jenis Oil / Produk with 5 quick-select product shortcuts (RPO, RPS, RHKS, RHKO, RHKL) + manual input
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 QuickProductShortcutRow(
                     availableProducts = availableProducts,
-                    selectedProduct = oilType,
+                    selectedProduct = activeOilType,
                     onSelectProduct = { selected ->
-                        oilType = selected
+                        setActiveOilType(selected)
                         updateActivePoint { current ->
                             recalculateByDriver(
                                 point = current,
@@ -517,9 +540,9 @@ fun TankShiftEditBottomSheet(
                     }
                 )
                 OutlinedTextField(
-                    value = oilType,
+                    value = activeOilType,
                     onValueChange = { nextOil ->
-                        oilType = nextOil
+                        setActiveOilType(nextOil)
                         updateActivePoint { current ->
                             recalculateByDriver(
                                 point = current,
@@ -535,7 +558,18 @@ fun TankShiftEditBottomSheet(
                         .testTag("draft_edit_oil_input"),
                     colors = fieldColors,
                     singleLine = true,
-                    label = { Text(stringResource(R.string.draft_edit_oil_type)) },
+                    label = {
+                        Text(
+                            stringResource(
+                                if (activeTab == TankEditFocus.S_AWAL) {
+                                    R.string.draft_edit_oil_type_awal
+                                } else {
+                                    R.string.draft_edit_oil_type
+                                }
+                            )
+                        )
+                    },
+                    placeholder = { Text(stringResource(R.string.draft_edit_oil_type_hint)) },
                     shape = MaterialTheme.shapes.medium
                 )
             }
@@ -552,7 +586,7 @@ fun TankShiftEditBottomSheet(
                         updateActivePoint { current ->
                             applyForwardCalculation(
                                 point = current.copy(soundingCm = v),
-                                productRaw = oilType,
+                                productRaw = activeOilType,
                                 dataset = calibrationDataset,
                                 tank = tankSpec
                             )
@@ -574,7 +608,7 @@ fun TankShiftEditBottomSheet(
                             recalculateByDriver(
                                 point = current.copy(tempC = v),
                                 driver = activeDriver,
-                                productRaw = oilType,
+                                productRaw = activeOilType,
                                 dataset = calibrationDataset,
                                 tank = tankSpec
                             )
@@ -617,11 +651,13 @@ fun TankShiftEditBottomSheet(
 
             Button(
                 onClick = {
+                    val normAwalOil = CalibrationEngine.normalizeProductName(sAwalOilType)
+                    val normAkhirOil = CalibrationEngine.normalizeProductName(sAkhirOilType)
                     onSave(
                         row.copy(
-                            oilType = CalibrationEngine.normalizeProductName(oilType),
-                            sAwal = sAwal,
-                            sAkhir = sAkhir,
+                            oilType = normAkhirOil.ifBlank { normAwalOil },
+                            sAwal = sAwal.copy(oilType = normAwalOil),
+                            sAkhir = sAkhir.copy(oilType = normAkhirOil),
                             summaryNote = summaryNote.trim(),
                             detailNote = detailNote.trim(),
                             isManuallyEdited = true

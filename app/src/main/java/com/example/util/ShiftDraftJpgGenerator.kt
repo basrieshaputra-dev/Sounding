@@ -92,9 +92,29 @@ object ShiftDraftJpgGenerator {
         val metaH = 78f
         val sectionTitleH = 42f
 
-        val stokAwalRows = maxOf(preblendRows.size, towerRows.size)
+        val preblendOilTotals = ShiftDraftEngine.summarizeInitialOilTotals(preblendRows, TankGroup.PREBLEND)
+        val towerOilTotals = ShiftDraftEngine.summarizeInitialOilTotals(towerRows, TankGroup.TOWERTANK)
+        val stokAwalHeaderH = 44f
+        val stokAwalColHeadH = 30f
         val stokAwalRowH = 42f
-        val stokAwalBoxH = 44f + stokAwalRows * stokAwalRowH + 44f
+        val stokAwalFooterH = 44f
+        val stokAwalOilHeadH = 30f
+        val stokAwalOilRowH = 34f
+        val preblendOilBreakdownH = if (preblendOilTotals.isEmpty()) {
+            0f
+        } else {
+            stokAwalOilHeadH + preblendOilTotals.size * stokAwalOilRowH
+        }
+        val towerOilBreakdownH = if (towerOilTotals.isEmpty()) {
+            0f
+        } else {
+            stokAwalOilHeadH + towerOilTotals.size * stokAwalOilRowH
+        }
+        val preblendStokAwalNaturalH = stokAwalHeaderH + stokAwalColHeadH +
+            preblendRows.size * stokAwalRowH + preblendOilBreakdownH + stokAwalFooterH
+        val towerStokAwalNaturalH = stokAwalHeaderH + stokAwalColHeadH +
+            towerRows.size * stokAwalRowH + towerOilBreakdownH + stokAwalFooterH
+        val stokAwalBoxH = maxOf(preblendStokAwalNaturalH, towerStokAwalNaturalH)
 
         val tfHeadH = 44f
         val tfSubHeadH = 36f
@@ -241,32 +261,42 @@ object ShiftDraftJpgGenerator {
         drawSectionBanner(canvas, margin, y, contentW, sectionTitleH, "BAGIAN 1 — RINGKASAN STOK & TRANSFER (TF / RETURN)", COLOR_DEEP_TEAL, sansBold)
         y += sectionTitleH + 12f
 
-        // 1A: Stok Awal (2 columns side by side)
-        drawStokAwalBox(
+        // 1A: Stok Awal (2 columns side by side — both Preblend & Towertank with Jenis Oil + grouped totals)
+        drawStokAwalBoxWithOil(
             canvas = canvas,
             x = margin,
             y = y,
             colW = halfColW,
+            totalH = stokAwalBoxH,
             title = "STOK AWAL — PREBLEND (T.101 – T.122)",
             accentColor = COLOR_DEEP_TEAL,
             rows = preblendRows,
-            padRows = stokAwalRows,
+            oilTotals = preblendOilTotals,
+            colHeadH = stokAwalColHeadH,
             rowH = stokAwalRowH,
+            oilHeadH = stokAwalOilHeadH,
+            oilRowH = stokAwalOilRowH,
+            sansRegular = sansRegular,
             sansBold = sansBold,
             monoBold = monoBold,
             borderPaint = borderPaint,
             divPaint = divPaint
         )
-        drawStokAwalBox(
+        drawStokAwalBoxWithOil(
             canvas = canvas,
             x = margin + halfColW + colGap,
             y = y,
             colW = halfColW,
+            totalH = stokAwalBoxH,
             title = "STOK AWAL — TOWERTANK & T.50 (T.171 – T.50)",
             accentColor = COLOR_LEAF_GREEN,
             rows = towerRows,
-            padRows = stokAwalRows,
+            oilTotals = towerOilTotals,
+            colHeadH = stokAwalColHeadH,
             rowH = stokAwalRowH,
+            oilHeadH = stokAwalOilHeadH,
+            oilRowH = stokAwalOilRowH,
+            sansRegular = sansRegular,
             sansBold = sansBold,
             monoBold = monoBold,
             borderPaint = borderPaint,
@@ -561,16 +591,21 @@ object ShiftDraftJpgGenerator {
         canvas.drawText(clipped, x, top + 57f, valPaint)
     }
 
-    private fun drawStokAwalBox(
+    private fun drawStokAwalBoxWithOil(
         canvas: Canvas,
         x: Float,
         y: Float,
         colW: Float,
+        totalH: Float,
         title: String,
         accentColor: Int,
         rows: List<TankShiftDraftRow>,
-        padRows: Int,
+        oilTotals: List<com.example.data.model.OilStockTotal>,
+        colHeadH: Float,
         rowH: Float,
+        oilHeadH: Float,
+        oilRowH: Float,
+        sansRegular: Typeface,
         sansBold: Typeface,
         monoBold: Typeface,
         borderPaint: Paint,
@@ -578,45 +613,142 @@ object ShiftDraftJpgGenerator {
     ) {
         val headerH = 44f
         val footerH = 44f
-        val totalH = headerH + padRows * rowH + footerH
         val rect = RectF(x, y, x + colW, y + totalH)
         canvas.drawRoundRect(rect, 14f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
         drawCardHeader(canvas, x, y, colW, headerH, title, accentColor, sansBold)
 
-        val tankPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor; typeface = monoBold; textSize = 18f }
-        val qtyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_INK_DARK; typeface = monoBold; textSize = 18f; textAlign = Paint.Align.RIGHT }
-        val mutedQtyPaint = Paint(qtyPaint).apply { color = COLOR_INK_MUTED }
-
+        // Subheader: TANGKI | JENIS OIL | STOK AWAL
         var curY = y + headerH
-        for (i in 0 until padRows) {
-            if (i % 2 == 1) canvas.drawRect(x, curY, x + colW, curY + rowH, Paint().apply { color = COLOR_ROW_ALT })
-            canvas.drawLine(x, curY, x + colW, curY, divPaint)
-            val row = rows.getOrNull(i)
-            if (row != null) {
-                canvas.drawText(row.tankId, x + 18f, curY + 27f, tankPaint)
-                val qtyLabel = ShiftDraftEngine.formatQuantityDisplay(row.sAwal.quantityKg)
-                val display = if (qtyLabel == "-" || qtyLabel.equals("Empty", true)) qtyLabel else "$qtyLabel kg"
-                canvas.drawText(display, x + colW - 18f, curY + 27f, if (qtyLabel == "-") mutedQtyPaint else qtyPaint)
+        canvas.drawRect(x, curY, x + colW, curY + colHeadH, Paint().apply { color = COLOR_SOFT_BG })
+        canvas.drawLine(x, curY + colHeadH, x + colW, curY + colHeadH, divPaint)
+        val colHeadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK_MUTED
+            typeface = sansBold
+            textSize = 13.5f
+        }
+        val colHeadRightPaint = Paint(colHeadPaint).apply { textAlign = Paint.Align.RIGHT }
+        val oilColX = x + 132f
+        canvas.drawText("TANGKI", x + 18f, curY + 20f, colHeadPaint)
+        canvas.drawText("JENIS OIL", oilColX, curY + 20f, colHeadPaint)
+        canvas.drawText("STOK AWAL", x + colW - 18f, curY + 20f, colHeadRightPaint)
+        curY += colHeadH
+
+        val tankPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            typeface = monoBold
+            textSize = 18f
+        }
+        val oilValPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK_DARK
+            typeface = sansBold
+            textSize = 16f
+        }
+        val oilMutedPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK_MUTED
+            typeface = sansRegular
+            textSize = 16f
+        }
+        val qtyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK_DARK
+            typeface = monoBold
+            textSize = 18f
+            textAlign = Paint.Align.RIGHT
+        }
+        val mutedQtyPaint = Paint(qtyPaint).apply { color = COLOR_INK_MUTED }
+        val maxOilW = (colW - 132f - 210f).coerceAtLeast(120f)
+
+        rows.forEachIndexed { idx, row ->
+            if (idx % 2 == 1) {
+                canvas.drawRect(x, curY, x + colW, curY + rowH, Paint().apply { color = COLOR_ROW_ALT })
             }
+            if (idx > 0) {
+                canvas.drawLine(x, curY, x + colW, curY, divPaint)
+            }
+            canvas.drawText(row.tankId, x + 18f, curY + 27f, tankPaint)
+
+            val resolvedOil = ShiftDraftEngine.resolveInitialOilType(row)
+            val oilDisplay = if (resolvedOil.isNotEmpty()) {
+                TextUtils.ellipsize(resolvedOil, oilValPaint, maxOilW, TextUtils.TruncateAt.END).toString()
+            } else {
+                "-"
+            }
+            canvas.drawText(
+                oilDisplay,
+                oilColX,
+                curY + 27f,
+                if (resolvedOil.isNotEmpty()) oilValPaint else oilMutedPaint
+            )
+
+            val qtyLabel = ShiftDraftEngine.formatQuantityDisplay(row.sAwal.quantityKg)
+            val display = if (qtyLabel == "-" || qtyLabel.equals("Empty", true)) qtyLabel else "$qtyLabel kg"
+            canvas.drawText(display, x + colW - 18f, curY + 27f, if (qtyLabel == "-") mutedQtyPaint else qtyPaint)
             curY += rowH
         }
 
-        // Subtotal
+        // Grouped Oil Totals (only filled oil types) anchored cleanly above SUBTOTAL AWAL
+        val footerTop = y + totalH - footerH
+        val summaryTop = if (oilTotals.isNotEmpty()) footerTop - (oilHeadH + oilTotals.size * oilRowH) else footerTop
+        if (curY < summaryTop) {
+            canvas.drawLine(x, curY, x + colW, curY, divPaint)
+        }
+        if (oilTotals.isNotEmpty()) {
+            var oilY = summaryTop
+            canvas.drawRect(x, oilY, x + colW, oilY + oilHeadH, Paint().apply { color = COLOR_LEAF_SOFT })
+            canvas.drawLine(x, oilY, x + colW, oilY, divPaint)
+            canvas.drawText(
+                "TOTAL PER JENIS OIL",
+                x + 18f,
+                oilY + 20f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accentColor
+                    typeface = sansBold
+                    textSize = 13.5f
+                }
+            )
+            oilY += oilHeadH
+
+            val oilLabelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_INK_DARK
+                typeface = sansBold
+                textSize = 15.5f
+            }
+            val oilQtyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = accentColor
+                typeface = monoBold
+                textSize = 15.5f
+                textAlign = Paint.Align.RIGHT
+            }
+            val maxOilLabelW = (colW - 340f).coerceAtLeast(140f)
+
+            oilTotals.forEachIndexed { idx, total ->
+                if (idx % 2 == 1) {
+                    canvas.drawRect(x, oilY, x + colW, oilY + oilRowH, Paint().apply { color = COLOR_ROW_ALT })
+                }
+                canvas.drawLine(x, oilY, x + colW, oilY, divPaint)
+                val clippedOil = TextUtils.ellipsize(total.oilType, oilLabelPaint, maxOilLabelW, TextUtils.TruncateAt.END).toString()
+                canvas.drawText(clippedOil, x + 18f, oilY + 23f, oilLabelPaint)
+                val totalText = "${SoundingFormatters.formatIndonesianInteger(total.totalKg)} kg (${SoundingFormatters.formatTon(total.totalTon)} Ton)"
+                canvas.drawText(totalText, x + colW - 18f, oilY + 23f, oilQtyPaint)
+                oilY += oilRowH
+            }
+        }
+
+        // Subtotal Awal
         val subtotalKg = ShiftDraftEngine.totalInitialKg(rows)
-        val subRect = RectF(x, curY, x + colW, curY + footerH)
+        val subRect = RectF(x, footerTop, x + colW, y + totalH)
         canvas.drawRoundRect(subRect, 14f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_SOFT_BG })
-        canvas.drawRect(x, curY, x + colW, curY + 14f, Paint().apply { color = COLOR_SOFT_BG })
-        canvas.drawLine(x, curY, x + colW, curY, divPaint)
+        canvas.drawRect(x, footerTop, x + colW, footerTop + 14f, Paint().apply { color = COLOR_SOFT_BG })
+        canvas.drawLine(x, footerTop, x + colW, footerTop, divPaint)
         canvas.drawText(
             "SUBTOTAL AWAL",
             x + 18f,
-            curY + 28f,
+            footerTop + 28f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_INK_MUTED; typeface = sansBold; textSize = 15.5f }
         )
         canvas.drawText(
             "${SoundingFormatters.formatIndonesianInteger(subtotalKg)} kg (${SoundingFormatters.formatTon(subtotalKg / 1000.0)} Ton)",
             x + colW - 18f,
-            curY + 28f,
+            footerTop + 28f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor; typeface = monoBold; textSize = 16.5f; textAlign = Paint.Align.RIGHT }
         )
         canvas.drawRoundRect(rect, 14f, 14f, borderPaint)
@@ -747,7 +879,6 @@ object ShiftDraftJpgGenerator {
         val monoPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_INK_DARK; typeface = monoRegular; textSize = 14.5f }
         val qtyBoldPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_INK_DARK; typeface = monoBold; textSize = 15f }
         val notePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_INK_MUTED; typeface = sansRegular; textSize = 14.5f }
-        val deltaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_DEEP_TEAL; typeface = monoBold; textSize = 13.5f }
 
         var rowTop = colTop + colHeadH
         val subRowH = blockH / 2f
@@ -800,24 +931,13 @@ object ShiftDraftJpgGenerator {
                 qtyPaint = qtyBoldPaint
             )
 
-            // Col 11: Keterangan + optional delta summary
+            // Col 11: Keterangan (operational note/status only; blank when empty)
             val noteX = colLefts[11] + 10f
             val noteMaxW = colWidths[11] - 16f
-            val deltaKg = ShiftDraftEngine.computeRowDeltaKg(row)
             val mainNote = row.detailNote.trim().ifBlank { row.summaryNote.trim() }
 
-            if (deltaKg != null) {
-                val sign = if (deltaKg > 0) "+" else "-"
-                val deltaText = "Selisih: $sign${SoundingFormatters.formatIndonesianInteger(kotlin.math.abs(deltaKg))} kg"
-                val clippedDelta = TextUtils.ellipsize(deltaText, deltaPaint, noteMaxW, TextUtils.TruncateAt.END).toString()
-                canvas.drawText(clippedDelta, noteX, rowTop + 24f, deltaPaint)
-                if (mainNote.isNotEmpty()) {
-                    val clippedNote = TextUtils.ellipsize(mainNote, notePaint, noteMaxW, TextUtils.TruncateAt.END).toString()
-                    canvas.drawText(clippedNote, noteX, rowTop + subRowH + 22f, notePaint)
-                }
-            } else {
-                val displayNote = mainNote.ifEmpty { "-" }
-                val clippedNote = TextUtils.ellipsize(displayNote, notePaint, noteMaxW, TextUtils.TruncateAt.END).toString()
+            if (mainNote.isNotEmpty()) {
+                val clippedNote = TextUtils.ellipsize(mainNote, notePaint, noteMaxW, TextUtils.TruncateAt.END).toString()
                 canvas.drawText(clippedNote, noteX, rowTop + blockH * 0.55f, notePaint)
             }
 
